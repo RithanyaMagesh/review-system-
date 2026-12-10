@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from "vitest";
+import { buildPrompt, composeLocal, generateWithGemini, parseDraftInput } from "@/lib/review-draft";
+
+const input = {
+  ratings: { food: "loved", service: "improve", ambience: "okay" } as const,
+  dishes: ["Mutton biryani"],
+  occasion: "Family meal",
+  note: "will come back",
+};
+
+describe("parseDraftInput", () => {
+  it("keeps only known topics/feelings and trims inputs", () => {
+    const p = parseDraftInput({ ratings: { food: "loved", hack: "loved", service: "great" }, dishes: ["  Dosa ", 5, ""], occasion: "Party", note: "<b>nice</b>" });
+    expect(p).toEqual({ ratings: { food: "loved" }, dishes: ["Dosa"], occasion: undefined, note: "b nice /b" });
+  });
+  it("returns null when nothing was chosen", () => {
+    expect(parseDraftInput({ ratings: {}, dishes: [] })).toBeNull();
+    expect(parseDraftInput("x")).toBeNull();
+  });
+});
+
+describe("composeLocal", () => {
+  it("includes every chosen fact, keeps negatives, and varies wording", () => {
+    const drafts = new Set(Array.from({ length: 40 }, () => composeLocal({ ...input, ratings: { ...input.ratings } })));
+    expect(drafts.size).toBeGreaterThan(15);
+    for (const d of drafts) {
+      expect(d).toContain("Mutton biryani");
+      expect(d.toLowerCase()).toMatch(/slow|wait|work|attentive/);
+      expect(d).toMatch(/Will come back\./);
+    }
+  });
+});
+
+describe("buildPrompt", () => {
+  it("passes all facts and forbids invention", () => {
+    const { system, user } = buildPrompt({ ...input, ratings: { ...input.ratings } }, () => 0);
+    expect(system).toMatch(/ONLY the facts/);
+    expect(system).toMatch(/Could be better/);
+    expect(user).toContain("Service: Could be better");
+    expect(user).toContain("Mutton biryani");
+  });
+});
+
+describe("generateWithGemini", () => {
+  it("calls the REST endpoint with the API key header and returns text", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Great biryani, slow service." }] } }] }), { status: 200 }),
+    );
+    const text = await generateWithGemini({ ...input, ratings: { ...input.ratings } }, { apiKey: "k", model: "gemini-3.5-flash-lite", fetchImpl });
+    expect(text).toBe("Great biryani, slow service.");
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toContain("/models/gemini-3.5-flash-lite:generateContent");
+    expect(init.headers["x-goog-api-key"]).toBe("k");
+    expect(JSON.parse(init.body).generationConfig.temperature).toBeUndefined();
+  });
+  it("throws on HTTP errors so the caller can fall back", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response("nope", { status: 500 }));
+    await expect(generateWithGemini({ ratings: { food: "loved" }, dishes: [] }, { apiKey: "k", model: "m", fetchImpl })).rejects.toThrow();
+  });
+});
+
+describe("composeLocal grammar", () => {
+  it("never leaves a capital letter mid-sentence after a joiner", () => {
+    for (let i = 0; i < 200; i++) {
+      const d = composeLocal({ ratings: { food: "improve", service: "loved", value: "okay", speed: "improve" }, dishes: [] });
+      expect(d).not.toMatch(/(,| and) (?!I\b)[A-Z]/);
+      expect(d).not.toMatch(/\bi expected/);
+    }
+  });
+});
+
+describe("composeLocal occasions", () => {
+  it("reads naturally for every occasion", () => {
+    for (const o of ["Family meal", "With friends", "Date", "Solo", "Work lunch", "Celebration"]) {
+      for (let i = 0; i < 20; i++) expect(composeLocal({ ratings: { food: "loved" }, dishes: [], occasion: o })).not.toMatch(/for a with|for a date\./);
+    }
+  });
+});

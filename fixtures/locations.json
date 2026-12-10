@@ -1,0 +1,12 @@
+{
+  "locations": [
+    {
+      "name": "locations/9876543210",
+      "title": "Demo Restaurant (Main Branch)",
+      "metadata": {
+        "placeId": "ChIJ_DEMO_PLACE_ID_000000",
+        "mapsUri": "https://maps.google.com/maps?cid=1111111111111111111"
+      }
+    }
+  ]
+}

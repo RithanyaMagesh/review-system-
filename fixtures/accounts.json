@@ -1,0 +1,5 @@
+{
+  "accounts": [
+    { "name": "accounts/1234567890", "accountName": "Demo Restaurant Owner", "type": "PERSONAL" }
+  ]
+}
