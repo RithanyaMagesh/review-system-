@@ -52,3 +52,27 @@ textarea { resize: vertical; line-height: 1.45; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 td { padding: 6px 0; border-bottom: 1px solid var(--line); }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Dashboard additions */
+.actions-top { display: flex; align-items: center; gap: 12px; }
+.actions-top .btn-primary { padding: 10px 16px; font-size: .95rem; }
+.kpi small { color: var(--muted); font-size: .78rem; }
+.card h2.sub { margin-top: 10px; }
+th { text-align: left; font-size: .78rem; color: var(--muted); font-weight: 500; padding: 6px 0; border-bottom: 1px solid var(--line); }
+th.num { text-align: right; }
+td { padding-right: 8px; }
+.nowrap { white-space: nowrap; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; }
+.bar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.bar-scan { width: 100%; background: #cbd5e1; border-radius: 3px 3px 0 0; display: flex; align-items: flex-end; min-height: 2px; }
+.bar-sent { width: 100%; background: var(--brand); border-radius: 3px 3px 0 0; }
+.bar-axis { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+.legend { font-size: .8rem; color: var(--muted); margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
+.sw.scan { background: #cbd5e1; } .sw.sent, .sw.loved { background: var(--brand); } .sw.okay { background: #94a3b8; } .sw.improve { background: var(--warn); }
+.trend { display: flex; flex-direction: column; gap: 4px; }
+.trend-head { display: flex; justify-content: space-between; font-weight: 600; font-size: .9rem; }
+.stack { display: flex; height: 22px; border-radius: 6px; overflow: hidden; font-size: .72rem; color: #fff; }
+.stack > div { display: flex; align-items: center; justify-content: center; min-width: 26px; }
+.seg-loved { background: var(--brand); } .seg-okay { background: #94a3b8; } .seg-improve { background: var(--warn); }
+.banner em { font-style: normal; font-weight: 600; }

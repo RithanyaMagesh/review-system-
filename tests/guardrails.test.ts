@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { isTokenFresh } from "@/lib/google-auth";
 
 const root = path.resolve(__dirname, "..");
 const walk = (dir: string): string[] =>
@@ -9,6 +8,7 @@ const walk = (dir: string): string[] =>
     const p = path.join(dir, f);
     return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(p) ? [p] : [];
   });
+const source = () => [...walk(path.join(root, "app")), ...walk(path.join(root, "lib"))].map((f) => readFileSync(f, "utf8")).join("\n");
 
 describe("guardrails", () => {
   it("has no Google SDK dependencies", () => {
@@ -16,24 +16,17 @@ describe("guardrails", () => {
     const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
     expect(deps.filter((d) => d === "googleapis" || d.startsWith("@google-cloud/") || d.startsWith("@google/"))).toEqual([]);
   });
-  it("never calls a review reply/delete endpoint or exposes mutation routes for reviews", () => {
-    const src = [...walk(path.join(root, "app")), ...walk(path.join(root, "lib"))].map((f) => readFileSync(f, "utf8")).join("\n");
-    expect(src).not.toMatch(/\/reply\b|updateReply|deleteReply|DELETE FROM google_reviews/);
-    expect(src).not.toMatch(/method:\s*["'](PUT|PATCH|DELETE)["']/);
+  it("never reads Google reviews or calls Business Profile APIs", () => {
+    expect(source()).not.toMatch(/mybusiness[a-z]*\.googleapis\.com|oauth2\.googleapis\.com|\/reviews\?pageSize/);
   });
-  it("QR page has no star rating input (no review gating)", () => {
+  it("never calls a redirect a posted review on the dashboard", () => {
+    const dash = readFileSync(path.join(root, "app/dashboard/page.tsx"), "utf8");
+    expect(dash).not.toMatch(/reviews posted|posted reviews:|>Reviews</i);
+    expect(dash).toContain("Sent to Google");
+  });
+  it("QR page has no star rating input (no review gating) and one fixed Google link", () => {
     const page = readFileSync(path.join(root, "app/r/[branch]/review-flow.tsx"), "utf8");
     expect(page).not.toMatch(/star_?rating|setStars|\bstars\s*[<>=]/i);
-    // The Google URL is fixed for everyone: no branching on any rating.
-    expect(page.match(/googleUrl/g)!.length).toBeGreaterThan(0);
-  });
-});
-
-describe("isTokenFresh", () => {
-  const now = Date.parse("2026-12-10T12:00:00Z");
-  it("requires at least 5 minutes of validity", () => {
-    expect(isTokenFresh({ access_token: "t", token_expires_at: new Date(now + 6 * 60_000) }, now)).toBe(true);
-    expect(isTokenFresh({ access_token: "t", token_expires_at: new Date(now + 4 * 60_000) }, now)).toBe(false);
-    expect(isTokenFresh({ access_token: null, token_expires_at: new Date(now + 60 * 60_000) }, now)).toBe(false);
+    expect(page.match(/window\.location\.href = googleUrl/g)).toHaveLength(1);
   });
 });

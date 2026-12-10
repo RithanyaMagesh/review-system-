@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Props = { restaurantName: string; googleUrl: string; tableLabel: string | null };
@@ -30,7 +30,34 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+// One id per guest session, kept across reloads so a refresh isn't a second scan.
+function getVisitId(): string {
+  const KEY = "qr_visit_id";
+  let id = sessionStorage.getItem(KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    sessionStorage.setItem(KEY, id);
+  }
+  return id;
+}
+
+function logEvent(body: Record<string, unknown>) {
+  // keepalive lets the request finish even as we navigate away to Google.
+  fetch("/api/qr-events", {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
 export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
+  const [visitId, setVisitId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = getVisitId();
+    setVisitId(id);
+    logEvent({ event: "scan", visit_id: id, table_label: tableLabel });
+  }, [tableLabel]);
   const [step, setStep] = useState<Step>("choose");
   const [ratings, setRatings] = useState<Partial<Record<TopicKey, Feeling>>>({});
   const [dishes, setDishes] = useState<string[]>([]);
@@ -58,12 +85,6 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
     setDishInput("");
   };
 
-  const tags = () => [
-    ...Object.entries(ratings).map(([k, v]) => `${TOPICS[k as TopicKey]}: ${FEELINGS[v as Feeling]}`),
-    ...dishes,
-    ...(occasion ? [occasion] : []),
-  ];
-
   async function writeDraft() {
     setLoading(true);
     setError(null);
@@ -71,7 +92,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
       const res = await fetch("/api/review-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ratings, dishes, occasion, note }),
+        body: JSON.stringify({ visit_id: visitId, table_label: tableLabel, ratings, dishes, occasion, note }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Something went wrong");
@@ -85,25 +106,21 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
     }
   }
 
-  function logEvent() {
-    // keepalive lets the request finish even as we navigate away.
-    fetch("/api/qr-events", {
-      method: "POST",
-      keepalive: true,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        table_label: tableLabel,
-        optional_name: name || null,
-        selected_tags: tags(),
-        draft_char_count: draft.length,
-        draft_source: source,
-      }),
-    }).catch(() => {});
-  }
-
   async function copyAndGo() {
     const ok = draft.trim() ? await copyText(draft) : true;
-    logEvent();
+    if (visitId) {
+      logEvent({
+        event: "redirect",
+        visit_id: visitId,
+        table_label: tableLabel,
+        optional_name: name || null,
+        ratings,
+        dishes,
+        occasion,
+        draft_source: source,
+        draft_char_count: draft.length,
+      });
+    }
     if (!ok) {
       setCopyFailed(true);
       return;

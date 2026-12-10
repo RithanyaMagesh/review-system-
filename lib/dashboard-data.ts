@@ -1,68 +1,73 @@
-// Read-only queries for the team dashboard. Nothing here writes.
+// Read-only queries over our own QR funnel data. Google reviews are not read or stored.
 import { db } from "./db";
+import { buildTrends, fillDays } from "./dashboard-logic";
 
-export type Kpis = {
-  avg_rating: number | null;
-  total_reviews: number;
-  reviews_week: number;
-  reviews_month: number;
-  qr_redirects_week: number;
-  qr_redirects_month: number;
-  qr_redirects_total: number;
-  matched_reviews: number;
-};
+const TZ = () => process.env.TZ_DISPLAY || "Asia/Kolkata";
 
-export async function getKpis(): Promise<Kpis> {
-  const [r] = await db()<Kpis[]>`
+export async function getSummary(days: number) {
+  const [r] = await db()<{ scans: number; drafted: number; redirected: number; ai_drafts: number; own_words: number }[]>`
     SELECT
-      (SELECT ROUND(AVG(star_rating)::numeric, 2)::float FROM google_reviews) AS avg_rating,
-      (SELECT COUNT(*)::int FROM google_reviews) AS total_reviews,
-      (SELECT COUNT(*)::int FROM google_reviews WHERE google_create_at >= NOW() - INTERVAL '7 days') AS reviews_week,
-      (SELECT COUNT(*)::int FROM google_reviews WHERE google_create_at >= date_trunc('month', NOW())) AS reviews_month,
-      (SELECT COUNT(*)::int FROM qr_events WHERE created_at >= NOW() - INTERVAL '7 days') AS qr_redirects_week,
-      (SELECT COUNT(*)::int FROM qr_events WHERE created_at >= date_trunc('month', NOW())) AS qr_redirects_month,
-      (SELECT COUNT(*)::int FROM qr_events) AS qr_redirects_total,
-      (SELECT COUNT(*)::int FROM google_reviews WHERE matched_qr_id IS NOT NULL) AS matched_reviews`;
+      COUNT(DISTINCT visit_id) FILTER (WHERE event = 'scan')::int AS scans,
+      COUNT(DISTINCT visit_id) FILTER (WHERE event = 'draft')::int AS drafted,
+      COUNT(DISTINCT visit_id) FILTER (WHERE event = 'redirect')::int AS redirected,
+      COUNT(DISTINCT visit_id) FILTER (WHERE event = 'redirect' AND draft_source IN ('ai', 'local'))::int AS ai_drafts,
+      COUNT(DISTINCT visit_id) FILTER (WHERE event = 'redirect' AND draft_source = 'manual')::int AS own_words
+    FROM qr_events WHERE created_at >= NOW() - make_interval(days => ${days})`;
   return r;
 }
 
-export type FeedRow = {
-  review_id: string;
-  reviewer_name: string;
-  reviewer_photo: string | null;
-  star_rating: number;
-  comment: string | null;
-  has_owner_reply: boolean;
-  google_create_at: Date;
-  google_update_at: Date;
-  table_label: string | null;
-};
+export async function getTables(days: number) {
+  return db()<{ table_label: string; scans: number; redirected: number; last_seen: Date }[]>`
+    SELECT COALESCE(table_label, 'No table') AS table_label,
+           COUNT(DISTINCT visit_id) FILTER (WHERE event = 'scan')::int AS scans,
+           COUNT(DISTINCT visit_id) FILTER (WHERE event = 'redirect')::int AS redirected,
+           MAX(created_at) AS last_seen
+    FROM qr_events WHERE created_at >= NOW() - make_interval(days => ${days})
+    GROUP BY 1 ORDER BY scans DESC, table_label LIMIT 50`;
+}
 
-export const PAGE_SIZE = 25;
+export async function getDaily(days: number) {
+  const span = Math.min(days, 30);
+  const tz = TZ();
+  const rows = await db()<{ day: string; scans: number; redirects: number }[]>`
+    SELECT to_char((created_at AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS day,
+           COUNT(DISTINCT visit_id) FILTER (WHERE event = 'scan')::int AS scans,
+           COUNT(DISTINCT visit_id) FILTER (WHERE event = 'redirect')::int AS redirects
+    FROM qr_events
+    WHERE created_at >= ((NOW() AT TIME ZONE ${tz})::date - ${span - 1}::int) AT TIME ZONE ${tz}
+    GROUP BY 1`;
+  const [{ today }] = await db()<{ today: string }[]>`SELECT to_char((NOW() AT TIME ZONE ${tz})::date, 'YYYY-MM-DD') AS today`;
+  return fillDays(rows, span, today);
+}
 
-export async function getFeed(opts: { stars?: number; page: number }): Promise<{ rows: FeedRow[]; hasMore: boolean }> {
+// Uses each visit's latest choices, so a guest who regenerates a draft is counted once.
+const latestChoices = (days: number) => db()`
+  SELECT DISTINCT ON (visit_id) visit_id, ratings, dishes, occasion
+  FROM qr_events
+  WHERE event IN ('draft', 'redirect') AND created_at >= NOW() - make_interval(days => ${days})
+    AND (ratings <> '{}'::jsonb OR cardinality(dishes) > 0 OR occasion IS NOT NULL)
+  ORDER BY visit_id, created_at DESC`;
+
+export async function getTrends(days: number) {
   const sql = db();
-  const starFilter = opts.stars ? sql`WHERE g.star_rating = ${opts.stars}` : sql``;
-  const rows = await sql<FeedRow[]>`
-    SELECT g.review_id, g.reviewer_name, g.reviewer_photo, g.star_rating, g.comment, g.has_owner_reply,
-           g.google_create_at, g.google_update_at, q.table_label
-    FROM google_reviews g LEFT JOIN qr_events q ON q.id = g.matched_qr_id
-    ${starFilter}
-    ORDER BY g.google_create_at DESC
-    LIMIT ${PAGE_SIZE + 1} OFFSET ${(opts.page - 1) * PAGE_SIZE}`;
-  return { rows: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE };
+  const [topics, dishes, occasions] = await Promise.all([
+    sql<{ topic: string; feeling: string; n: number }[]>`
+      WITH latest AS (${latestChoices(days)})
+      SELECT r.key AS topic, r.value AS feeling, COUNT(*)::int AS n
+      FROM latest, jsonb_each_text(latest.ratings) r GROUP BY 1, 2`,
+    sql<{ dish: string; n: number }[]>`
+      WITH latest AS (${latestChoices(days)})
+      SELECT lower(trim(d)) AS dish, COUNT(*)::int AS n
+      FROM latest, unnest(latest.dishes) d GROUP BY 1 ORDER BY n DESC, dish LIMIT 10`,
+    sql<{ occasion: string; n: number }[]>`
+      WITH latest AS (${latestChoices(days)})
+      SELECT occasion, COUNT(*)::int AS n FROM latest WHERE occasion IS NOT NULL GROUP BY 1 ORDER BY n DESC`,
+  ]);
+  return { topics: buildTrends(topics), dishes, occasions };
 }
 
-export async function getTableStats() {
-  return db()<{ table_label: string; redirects: number }[]>`
-    SELECT COALESCE(table_label, 'No table') AS table_label, COUNT(*)::int AS redirects
-    FROM qr_events WHERE created_at >= date_trunc('month', NOW())
-    GROUP BY 1 ORDER BY 2 DESC LIMIT 20`;
-}
-
-export async function getConnectionStatus() {
-  const [row] = await db()<{ status: string; place_id: string; updated_at: Date }[]>`
-    SELECT status, place_id, updated_at FROM google_connection WHERE id = 'primary_branch'`;
-  const [last] = await db()<{ synced_at: Date | null }[]>`SELECT MAX(synced_at) AS synced_at FROM google_reviews`;
-  return { connection: row ?? null, lastSync: last?.synced_at ?? null };
+export async function getRecentRedirects(limit = 15) {
+  return db()<{ created_at: Date; table_label: string | null; optional_name: string | null; ratings: Record<string, string>; dishes: string[] }[]>`
+    SELECT created_at, table_label, optional_name, ratings, dishes
+    FROM qr_events WHERE event = 'redirect' ORDER BY created_at DESC LIMIT ${limit}`;
 }

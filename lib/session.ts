@@ -1,42 +1,36 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { requireEnv } from "./env";
 
-export type Role = "staff" | "manager";
+// One shared team password (DASHBOARD_PASSWORD). The dashboard only shows our own
+// QR data, so there is a single role.
 export const SESSION_COOKIE = "rs_session";
 export const SESSION_TTL_S = 60 * 60 * 24 * 14;
 
 const sign = (payload: string, secret: string) => createHmac("sha256", secret).update(payload).digest("base64url");
 
-export function createSession(role: Role, secret = requireEnv("SESSION_SECRET"), now = Date.now()): string {
-  const payload = Buffer.from(JSON.stringify({ role, exp: Math.floor(now / 1000) + SESSION_TTL_S })).toString("base64url");
+export function createSession(secret = requireEnv("SESSION_SECRET"), now = Date.now()): string {
+  const payload = Buffer.from(JSON.stringify({ exp: Math.floor(now / 1000) + SESSION_TTL_S })).toString("base64url");
   return `${payload}.${sign(payload, secret)}`;
 }
 
-export function readSession(value: string | undefined, secret = requireEnv("SESSION_SECRET"), now = Date.now()): Role | null {
-  if (!value) return null;
+export function isValidSession(value: string | undefined, secret = requireEnv("SESSION_SECRET"), now = Date.now()): boolean {
+  if (!value) return false;
   const [payload, sig] = value.split(".");
-  if (!payload || !sig) return null;
+  if (!payload || !sig) return false;
   const expected = Buffer.from(sign(payload, secret));
   const got = Buffer.from(sig);
-  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+  if (expected.length !== got.length || !timingSafeEqual(expected, got)) return false;
   try {
-    const { role, exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (typeof exp !== "number" || exp * 1000 < now) return null;
-    return role === "manager" || role === "staff" ? role : null;
+    const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    return typeof exp === "number" && exp * 1000 >= now;
   } catch {
-    return null;
+    return false;
   }
 }
 
-/** Constant-time password check against STAFF_PASSWORD / MANAGER_PASSWORD. */
-export function roleForPassword(pw: string): Role | null {
-  const eq = (a: string, b: string | undefined) => {
-    if (!b) return false;
-    const x = createHmac("sha256", "pw").update(a).digest();
-    const y = createHmac("sha256", "pw").update(b).digest();
-    return timingSafeEqual(x, y);
-  };
-  if (eq(pw, process.env.MANAGER_PASSWORD)) return "manager";
-  if (eq(pw, process.env.STAFF_PASSWORD)) return "staff";
-  return null;
+/** Constant-time comparison against DASHBOARD_PASSWORD. */
+export function checkPassword(pw: string, expected = process.env.DASHBOARD_PASSWORD): boolean {
+  if (!expected) return false;
+  const h = (s: string) => createHmac("sha256", "pw").update(s).digest();
+  return timingSafeEqual(h(pw), h(expected));
 }

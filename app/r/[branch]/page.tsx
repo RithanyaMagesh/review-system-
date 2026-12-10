@@ -11,7 +11,7 @@ export default async function QrLanding({
   searchParams: Promise<{ table?: string }>;
 }) {
   const { table } = await searchParams;
-  const placeId = await getPlaceId();
+  const placeId = getPlaceId();
   const tableLabel = table ? `Table ${String(table).replace(/[^\w -]/g, "").slice(0, 10)}` : null;
   const name = process.env.RESTAURANT_NAME ?? "us";
 

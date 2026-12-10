@@ -5,7 +5,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <main className="wrap narrow">
       <h1>Team dashboard</h1>
-      <p className="muted">Sign in with the staff or manager password.</p>
+      <p className="muted">Sign in with the team password.</p>
       <form method="post" action="/api/dashboard/login" className="card">
         <label className="topic-label" htmlFor="password">Password</label>
         <input id="password" name="password" type="password" autoComplete="current-password" required />

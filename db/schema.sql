@@ -1,46 +1,24 @@
--- Google review QR system: minimal schema (Postgres 13+; gen_random_uuid is built in)
+-- Google review QR system: our own engagement data only.
+-- Google reviews themselves live in the restaurant's Google Business Profile; we never read or store them.
 
--- 1. Single-branch Google OAuth credentials (refresh token encrypted at rest)
-CREATE TABLE IF NOT EXISTS google_connection (
-  id                TEXT PRIMARY KEY DEFAULT 'primary_branch',
-  account_id        TEXT NOT NULL,
-  location_id       TEXT NOT NULL,
-  place_id          TEXT NOT NULL,
-  refresh_token_enc TEXT NOT NULL,
-  access_token      TEXT,
-  token_expires_at  TIMESTAMPTZ,
-  status            TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISCONNECTED')),
-  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- 2. Customer QR funnel telemetry (logged before redirecting to Google)
+-- One row per step of a guest's visit. A visit = one QR scan session on one phone.
+--   scan     : guest opened the QR page
+--   draft    : guest asked for a review draft (can repeat if they ask for another version)
+--   redirect : guest tapped "Copy & open Google"
 CREATE TABLE IF NOT EXISTS qr_events (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_id          UUID NOT NULL,
+  event             TEXT NOT NULL CHECK (event IN ('scan', 'draft', 'redirect')),
   table_label       TEXT,
   optional_name     TEXT,
-  selected_tags     TEXT[] NOT NULL DEFAULT '{}',
-  draft_char_count  INT NOT NULL DEFAULT 0,
-  draft_source      TEXT NOT NULL DEFAULT 'manual',          -- ai | local | manual
-  status            TEXT NOT NULL DEFAULT 'REDIRECTED',
+  ratings           JSONB NOT NULL DEFAULT '{}'::jsonb,   -- e.g. {"food":"loved","service":"improve"}
+  dishes            TEXT[] NOT NULL DEFAULT '{}',
+  occasion          TEXT,
+  draft_source      TEXT,                                 -- ai | local | manual
+  draft_char_count  INT,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS qr_events_created_at_idx ON qr_events (created_at DESC);
-
--- 3. Authoritative live reviews synced from the Google Business Profile API
-CREATE TABLE IF NOT EXISTS google_reviews (
-  review_id         TEXT PRIMARY KEY,
-  reviewer_name     TEXT NOT NULL,
-  reviewer_photo    TEXT,
-  star_rating       INT NOT NULL CHECK (star_rating BETWEEN 1 AND 5),
-  comment           TEXT,
-  has_owner_reply   BOOLEAN NOT NULL DEFAULT FALSE,
-  google_create_at  TIMESTAMPTZ NOT NULL,
-  google_update_at  TIMESTAMPTZ NOT NULL,
-  matched_qr_id     UUID REFERENCES qr_events(id) ON DELETE SET NULL,
-  synced_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS google_reviews_create_at_idx ON google_reviews (google_create_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS google_reviews_matched_qr_uidx ON google_reviews (matched_qr_id) WHERE matched_qr_id IS NOT NULL;
-
--- Upgrade path for databases created before draft_source existed
-ALTER TABLE qr_events ADD COLUMN IF NOT EXISTS draft_source TEXT NOT NULL DEFAULT 'manual';
+CREATE INDEX IF NOT EXISTS qr_events_visit_idx ON qr_events (visit_id, event);
+-- A page reload must not count as a second scan.
+CREATE UNIQUE INDEX IF NOT EXISTS qr_events_one_scan_per_visit ON qr_events (visit_id) WHERE event = 'scan';
