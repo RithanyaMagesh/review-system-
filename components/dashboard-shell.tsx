@@ -15,7 +15,8 @@ export function DashboardShell({ active, children }: { active: PageKey; children
   const name = process.env.RESTAURANT_NAME ?? "Our restaurant";
   return (
     <div className="d-shell">
-      <aside className="d-side pattern gold">
+      <aside className="d-side">
+        <div className="d-side-in">
         <div className="d-brand">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" width={48} height={48} />
@@ -39,8 +40,9 @@ export function DashboardShell({ active, children }: { active: PageKey; children
           <a className="d-gbtn" href={manageReviewsUrl()} target="_blank" rel="noopener noreferrer">Manage Google Reviews</a>
           <span className="d-ext">Opens Google Business Profile in a new tab</span>
         </div>
+        </div>
       </aside>
-      <main className="d-main pattern">{children}</main>
+      <main className="d-main">{children}</main>
     </div>
   );
 }

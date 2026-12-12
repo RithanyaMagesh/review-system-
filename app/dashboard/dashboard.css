@@ -6,8 +6,9 @@
 
 /* ---------- Dashboard ---------- */
 .d-shell { display: flex; min-height: 100vh; }
-.d-side { width: 248px; flex: none; background: var(--wine2); color: var(--on-wine); display: flex; flex-direction: column; padding: 28px 20px; position: sticky; top: 0; height: 100vh; }
-.d-side > * { position: relative; }
+.d-side { width: 248px; flex: none; background: var(--wine2); color: var(--on-wine); }
+/* Wine runs the full page height; the contents stay in view while scrolling. */
+.d-side-in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 28px 20px; }
 .d-brand { display: flex; align-items: center; gap: 12px; margin: 8px 0 32px; }
 .d-brand img { width: 48px; height: 48px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gold2); }
 .d-bn { font-family: var(--brandface); font-size: 20px; color: var(--on-wine); }
@@ -89,7 +90,8 @@
 }
 @media (max-width: 760px) {
   .d-shell { flex-direction: column; }
-  .d-side { width: auto; height: auto; position: static; padding: 16px; }
+  .d-side { width: auto; }
+  .d-side-in { height: auto; position: static; padding: 16px; }
   .d-brand { margin: 0 0 12px; }
   .d-nav { flex-direction: row; }
   .d-nav a, .d-nav button { width: auto; }
@@ -101,32 +103,41 @@
   .d-ledger td.t { width: auto; }
 }
 
-/* ---------- Team sign-in ---------- */
-.l-page { min-height: 100dvh; background: var(--wine2); display: flex; align-items: center; justify-content: center; padding: 48px 16px; }
-.l-wrap { width: 420px; max-width: 100%; display: flex; flex-direction: column; align-items: center; }
-.l-logo { width: 104px; height: 104px; border-radius: 50%; box-shadow: 0 0 0 3px var(--gold2), 0 0 0 8px var(--wine2); position: relative; z-index: 1; margin-bottom: -52px; }
-.l-form { width: 100%; background: var(--wine2); border: 1px solid var(--gold-line); box-shadow: inset 0 0 0 4px var(--wine2), inset 0 0 0 5px rgba(201, 169, 106, .45); border-radius: 8px; padding: 72px 40px 36px; }
-.l-bn { font-family: var(--brandface); font-size: 22px; color: var(--on-wine); text-align: center; margin-bottom: 4px; }
-.l-bs { font-size: 13px; color: var(--gold2); text-align: center; margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid rgba(201, 169, 106, .4); }
-.l-form h1 { font-family: var(--display); font-weight: 600; font-size: 36px; line-height: 1.1; color: var(--on-wine); margin: 0 0 8px; }
-.l-lede { font-size: 15px; line-height: 1.5; color: var(--gold3); margin-bottom: 24px; }
-.l-form label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--on-wine); }
-.l-row { display: flex; align-items: center; border: 1px solid var(--gold-line); border-radius: 4px; background: var(--wine-in); }
-.l-row:focus-within { border-color: var(--gold2); box-shadow: 0 0 0 3px rgba(220, 195, 148, .3); }
-.l-row input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; padding: 12px 16px; color: var(--on-wine); outline: none; }
-.l-show { border: 0; background: none; font-size: 13px; color: var(--gold2); padding: 12px 16px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.l-keep { display: flex !important; align-items: center; gap: 8px; font-size: 14px; font-weight: 400 !important; color: var(--gold3) !important; margin: 16px 0 24px !important; cursor: pointer; }
-.l-keep input { accent-color: var(--gold2); width: 16px; height: 16px; margin: 0; }
-.l-go { width: 100%; border: 0; border-radius: 4px; background: var(--gold2); color: var(--wine2); font-size: 16px; font-weight: 600; padding: 16px; cursor: pointer; }
-.l-go:hover { background: var(--gold-hover); }
-.l-go:active { background: var(--gold-down); }
-.l-error { color: #f3b8a8; font-size: 14px; margin: -8px 0 16px; }
-.l-help { font-size: 13px; line-height: 1.5; color: var(--gold3); margin-top: 20px; }
-.l-foot { font-size: 13px; color: var(--gold2); margin-top: 24px; text-align: center; }
-@media (max-width: 600px) { .l-page { align-items: flex-start; padding: 40px 16px; } .l-form { padding: 68px 24px 28px; } }
+/* ---------- Team sign-in: wine panel with logo, cream side with the card, faded mehndi on both ---------- */
+.l-page { min-height: 100dvh; display: flex; background: var(--bg); }
+.l-panel { flex: 0 0 520px; background: var(--wine2); color: var(--on-wine); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 64px; }
+.l-panel img { width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 3px var(--gold2); }
+.l-panel .l-bn { font-family: var(--brandface); font-size: 36px; margin: 28px 0 8px; color: var(--on-wine); }
+.l-panel p { font-size: 16px; line-height: 1.6; color: var(--gold2); max-width: 32ch; text-wrap: pretty; }
+.l-side { flex: 1; display: flex; align-items: center; justify-content: center; padding: 48px 16px; }
+.l-form { width: 420px; max-width: 100%; background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 40px; }
+.l-form h1 { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.1; color: var(--wine); margin: 0 0 8px; }
+.l-lede { font-size: 15px; line-height: 1.5; color: var(--soft); margin-bottom: 32px; }
+.l-form label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--ink); }
+.l-row { display: flex; align-items: center; border: 1px solid #d8c6a6; border-radius: 4px; background: var(--input); }
+.l-row:focus-within { border-color: var(--wine); box-shadow: 0 0 0 3px rgba(90, 18, 24, .13); }
+.l-row input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; padding: 12px 16px; color: var(--ink); outline: none; }
+.l-show { border: 0; background: none; font-size: 13px; color: var(--wine); padding: 12px 16px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.l-show:focus-visible, .l-go:focus-visible { outline-color: var(--wine); }
+.l-form .l-keep { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; color: var(--soft); margin: 16px 0 28px; cursor: pointer; }
+.l-keep input { accent-color: var(--wine); width: 16px; height: 16px; margin: 0; }
+.l-go { width: 100%; border: 0; border-radius: 4px; background: var(--wine); color: var(--on-wine); font-size: 16px; font-weight: 500; padding: 16px; cursor: pointer; }
+.l-go:hover { background: var(--wine2); }
+.l-go:active { background: var(--wine3); }
+.l-error { color: var(--brick); font-size: 14px; margin: -12px 0 16px; }
+.l-help { font-size: 13px; line-height: 1.5; color: var(--soft); margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); }
+@media (max-width: 760px) {
+  .l-page { flex-direction: column; }
+  .l-panel { flex: none; flex-direction: row; align-items: center; gap: 16px; padding: 24px 20px; }
+  .l-panel img { width: 56px; height: 56px; box-shadow: 0 0 0 2px var(--gold2); }
+  .l-panel .l-bn { font-size: 24px; margin: 0; }
+  .l-panel p { display: none; }
+  .l-side { align-items: flex-start; padding: 24px 16px; }
+  .l-form { padding: 28px 24px; }
+  .l-form h1 { font-size: 36px; }
+}
 
 /* Dashboard: shared buttons, tables page, print */
-.d-side { align-self: flex-start; }
 .d-btn { border: 0; border-radius: 4px; background: var(--wine); color: var(--on-wine); font-size: 14px; font-weight: 500; padding: 10px 16px; cursor: pointer; }
 .d-btn:hover { background: var(--wine2); }
 .d-btn:active { background: var(--wine3); }
@@ -154,3 +165,4 @@
   .d-qr-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .d-qr-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.d-ledger td, .d-ledger th { padding-right: 16px; }

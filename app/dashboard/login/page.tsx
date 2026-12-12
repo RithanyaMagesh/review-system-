@@ -7,13 +7,15 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { error } = await searchParams;
   const name = process.env.RESTAURANT_NAME ?? "Our restaurant";
   return (
-    <div className="l-page pattern gold">
-      <main className="l-wrap">
+    <div className="l-page">
+      <section className="l-panel pattern gold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="l-logo" src="/logo.png" alt={name} width={104} height={104} />
+        <img src="/logo.png" alt="" width={112} height={112} />
+        <p className="l-bn">{name}</p>
+        <p>Guest reviews. See how many guests scanned the table QR and sent their review to Google.</p>
+      </section>
+      <main className="l-side pattern">
         <form className="l-form" method="post" action="/api/dashboard/login">
-          <p className="l-bn">{name}</p>
-          <p className="l-bs">Guest reviews dashboard</p>
           <h1>Sign in</h1>
           <p className="l-lede">For the {name} team. Use the password the owner shared with you.</p>
           <label htmlFor="password">Team password</label>
@@ -25,7 +27,6 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <button className="l-go" type="submit">Sign in</button>
           <p className="l-help">Forgot the password? Ask the owner for it.</p>
         </form>
-        <p className="l-foot">Only for restaurant staff</p>
       </main>
     </div>
   );
