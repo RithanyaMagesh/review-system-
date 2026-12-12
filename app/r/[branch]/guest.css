@@ -1,0 +1,66 @@
+/* Guest review pages: menu card on maroon damask. Tokens live in globals.css. */
+/* ---------- Guest pages ---------- */
+body:has(.g-screen) { background: var(--maroon); }
+.g-screen { min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: 0 16px 28px; position: relative; isolation: isolate; }
+.g-screen::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--maroon) url(/damask.svg) 0 0 / 96px repeat; }
+.g-screen::after { content: ""; position: fixed; inset: 0; z-index: -1; background: rgba(90, 15, 19, .86); pointer-events: none; }
+.g-top { display: flex; align-items: center; gap: 12px; padding: 20px 4px; }
+.g-top img { width: 52px; height: 52px; border-radius: 50%; box-shadow: 0 0 0 2px var(--gold2); flex: none; }
+.g-name { font-family: var(--display); font-weight: 600; font-size: 22px; color: #f6ead2; line-height: 1.05; }
+.g-sub { font-size: 13px; color: var(--gold2); margin-top: 4px; }
+.g-table { margin-left: auto; font-size: 12px; color: #f6ead2; border: 1px solid rgba(217, 189, 132, .6); border-radius: 4px; padding: 4px 8px; white-space: nowrap; }
+.g-card { display: block; background: var(--menu); border-radius: 6px; padding: 6px; }
+.g-inner { border: 1px solid var(--gold); outline: 1px solid var(--gold); outline-offset: -5px; border-radius: 3px; padding: 24px 20px 20px; }
+.g-inner h1 { font-family: var(--display); font-weight: 600; font-size: 30px; line-height: 1.05; margin: 0; color: var(--maroon); }
+.g-lede { font-size: 14px; color: var(--soft); line-height: 1.45; margin-top: 8px; }
+.g-inner hr { border: 0; border-top: 1px solid var(--rule); margin: 20px 0; }
+.g-q { margin-bottom: 16px; }
+.g-q.last { margin-bottom: 0; }
+.g-l { font-family: var(--display); font-size: 19px; font-weight: 600; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: baseline; color: var(--ink); }
+.g-l small { font-family: var(--body); font-size: 12px; font-weight: 400; color: var(--soft); }
+.g-opts { display: flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; background: var(--input); }
+.g-opts button { flex: 1; min-height: 44px; border: 0; border-left: 1px solid var(--rule); background: transparent; font-size: 13px; padding: 8px 2px; color: var(--ink); cursor: pointer; }
+.g-opts button:first-child { border-left: 0; }
+.g-opts button:active { background: var(--wash); }
+.g-opts button.on { background: var(--maroon); color: #fbf1dc; font-weight: 500; }
+.g-opts button.on.okay { background: var(--mid); }
+.g-opts button.on.improve { background: var(--brown); }
+.g-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-tags button { font-size: 13px; min-height: 36px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 4px; background: var(--input); color: var(--ink); cursor: pointer; }
+.g-tags button:active { background: var(--wash); }
+.g-tags button.on { border-color: var(--maroon); color: var(--maroon); background: var(--wash); font-weight: 500; }
+.g-tags button.add { border-style: dashed; color: var(--soft); }
+.g-dish input { font-size: 16px; min-height: 36px; padding: 4px 12px; width: 200px; border: 1px solid var(--maroon); border-radius: 4px; background: var(--input); color: var(--ink); }
+.g-more { display: block; margin: 0 0 16px; padding: 4px 0; border: 0; background: none; font-size: 13px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.g-q.last .g-more { margin: 0; }
+.g-inner textarea, .g-field input { display: block; width: 100%; font-family: var(--body); font-size: 16px; color: var(--ink); border: 1px solid var(--rule); background: var(--input); border-radius: 4px; padding: 12px; }
+.g-inner textarea { resize: vertical; line-height: 1.6; }
+.g-ta { position: relative; }
+.g-ta textarea { padding-bottom: 28px; min-height: 220px; }
+.g-count { position: absolute; right: 12px; bottom: 8px; font-size: 12px; color: var(--soft); }
+.g-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; }
+.g-link { border: 0; background: none; padding: 4px 0; font-size: 13px; color: var(--maroon); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.g-link.soft { color: var(--soft); text-decoration: none; }
+.g-link:disabled { color: var(--soft); cursor: wait; }
+.g-field { margin-top: 16px; }
+.g-field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+.g-field em { font-style: normal; font-weight: 400; color: var(--soft); }
+.g-note { font-size: 13px; color: var(--soft); background: var(--wash); border-left: 2px solid var(--gold); padding: 8px 12px; margin-top: 16px; line-height: 1.45; }
+.g-note .g-btn { margin-top: 12px; }
+.g-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 20px; gap: 12px; }
+.g-btn { display: block; flex: 1; border: 0; background: var(--maroon); color: #fbf1dc; border-radius: 4px; padding: 14px 18px; font-size: 15px; font-weight: 500; text-align: center; text-decoration: none; cursor: pointer; }
+.g-btn.block { width: 100%; margin-top: 16px; }
+.g-btn:hover { background: var(--wine2); }
+.g-btn:active { background: var(--wine3); }
+.g-btn:disabled { background: #b9a89a; color: var(--ink); cursor: not-allowed; }
+.g-alt { border: 0; background: none; padding: 4px 0; font-size: 14px; color: var(--maroon); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
+.g-error { color: var(--brick); font-size: 14px; margin-top: 16px; }
+.g-foot { color: #e9d9b8; font-size: 13px; text-align: center; margin-top: 16px; line-height: 1.5; }
+.g-foot a { color: var(--gold2); }
+.g-toast { display: flex; gap: 12px; align-items: center; background: var(--menu); border-radius: 6px; padding: 12px 16px; }
+.g-tick { width: 28px; height: 28px; border-radius: 50%; background: var(--maroon); color: #fbf1dc; display: grid; place-items: center; flex: none; }
+.g-toast-t { font-size: 16px; color: var(--ink); }
+.g-toast-s { font-size: 13px; color: var(--soft); margin-top: 2px; line-height: 1.4; }
+.g-plain h1 { font-family: var(--display); color: #f6ead2; font-size: 30px; margin: 40px 0 8px; }
+.g-plain p { color: var(--gold2); }
+

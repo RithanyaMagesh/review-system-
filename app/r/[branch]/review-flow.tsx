@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
+import { useEffect, useRef, useState } from "react";
+import { FEELINGS, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Props = { restaurantName: string; googleUrl: string; tableLabel: string | null };
-type Step = "choose" | "edit";
+type Step = "choose" | "edit" | "copied";
+
+const MAIN_TOPICS: TopicKey[] = ["food", "service", "ambience"];
+const MORE_TOPICS: TopicKey[] = ["value", "cleanliness", "speed"];
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -51,18 +54,40 @@ function logEvent(body: Record<string, unknown>) {
   }).catch(() => {});
 }
 
+function Header({ name, sub, table }: { name: string; sub: string; table: string | null }) {
+  return (
+    <header className="g-top">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" width={52} height={52} />
+      <div>
+        <p className="g-name">{name}</p>
+        <p className="g-sub">{sub}</p>
+      </div>
+      {table && <span className="g-table">{table}</span>}
+    </header>
+  );
+}
+
 export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
   const [visitId, setVisitId] = useState<string | null>(null);
+  const [meal, setMeal] = useState("How was dinner tonight?");
   useEffect(() => {
     const id = getVisitId();
     setVisitId(id);
     logEvent({ event: "scan", visit_id: id, table_label: tableLabel });
+    const h = new Date().getHours();
+    if (h < 11) setMeal("How was breakfast today?");
+    else if (h < 16) setMeal("How was lunch today?");
   }, [tableLabel]);
+
   const [step, setStep] = useState<Step>("choose");
   const [ratings, setRatings] = useState<Partial<Record<TopicKey, Feeling>>>({});
+  const [showMore, setShowMore] = useState(false);
   const [dishes, setDishes] = useState<string[]>([]);
+  const [addingDish, setAddingDish] = useState(false);
   const [dishInput, setDishInput] = useState("");
   const [occasion, setOccasion] = useState<string | undefined>();
+  const [addingNote, setAddingNote] = useState(false);
   const [note, setNote] = useState("");
   const [name, setName] = useState("");
   const [draft, setDraft] = useState("");
@@ -70,6 +95,11 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const dishRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (addingDish) dishRef.current?.focus();
+  }, [addingDish]);
 
   const toggle = (k: TopicKey, f: Feeling) =>
     setRatings((r) => {
@@ -83,6 +113,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
     const d = dishInput.trim();
     if (d && dishes.length < 4 && !dishes.includes(d)) setDishes([...dishes, d]);
     setDishInput("");
+    setAddingDish(false);
   };
 
   async function writeDraft() {
@@ -95,10 +126,11 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
         body: JSON.stringify({ visit_id: visitId, table_label: tableLabel, ratings, dishes, occasion, note }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Something went wrong");
+      if (!res.ok) throw new Error(json.error ?? "Something went wrong. Please try again.");
       setDraft(json.draft);
       setSource(json.source);
       setStep("edit");
+      window.scrollTo({ top: 0 });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -125,120 +157,226 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
       setCopyFailed(true);
       return;
     }
-    window.location.href = googleUrl;
+    setStep("copied");
+    window.scrollTo({ top: 0 });
+    // A short pause so the guest sees that their review was copied.
+    setTimeout(() => {
+      window.location.href = googleUrl;
+    }, 1200);
   }
 
   const hasChoice = Object.keys(ratings).length > 0 || dishes.length > 0 || note.trim().length > 0;
 
+  const topicRow = (k: TopicKey) => (
+    <div key={k} className="g-q">
+      <p className="g-l" id={`t-${k}`}>{GUEST_TOPIC_LABEL[k] ?? TOPICS[k]}</p>
+      <div className="g-opts" role="group" aria-labelledby={`t-${k}`}>
+        {(Object.keys(FEELINGS) as Feeling[]).map((f) => (
+          <button
+            key={f}
+            type="button"
+            className={ratings[k] === f ? `on ${f}` : undefined}
+            aria-pressed={ratings[k] === f}
+            onClick={() => toggle(k, f)}
+          >
+            {FEELINGS[f]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (step === "copied") {
+    return (
+      <div className="g-screen">
+        <Header name={restaurantName} sub="Opening Google…" table={tableLabel} />
+        <div className="g-toast" role="status">
+          <span className="g-tick" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2.5 6.2l2.3 2.3 4.7-5" /></svg>
+          </span>
+          <div>
+            <p className="g-toast-t">Your review is copied</p>
+            <p className="g-toast-s">On Google, pick your stars, then long-press the box and choose Paste.</p>
+          </div>
+        </div>
+        <p className="g-foot">
+          Google didn&apos;t open? <a href={googleUrl}>Open the review page</a>
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <main className="wrap">
-      <header>
-        <p className="eyebrow">{tableLabel ?? "Welcome"}</p>
-        <h1>How was your visit to {restaurantName}?</h1>
-        <p className="muted">Tap what fits, and we'll help you write a Google review in your own words.</p>
-      </header>
+    <div className="g-screen">
+      <Header name={restaurantName} sub="Thanks for eating with us" table={tableLabel} />
 
       {step === "choose" && (
         <>
-          <section className="card">
-            {(Object.keys(TOPICS) as TopicKey[]).map((k) => (
-              <div key={k} className="topic">
-                <span className="topic-label">{TOPICS[k]}</span>
-                <div className="chips">
-                  {(Object.keys(FEELINGS) as Feeling[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      className={`chip ${f} ${ratings[k] === f ? "on" : ""}`}
-                      aria-pressed={ratings[k] === f}
-                      onClick={() => toggle(k, f)}
-                    >
-                      {FEELINGS[f]}
+          <main className="g-card">
+            <div className="g-inner">
+              <h1>{meal}</h1>
+              <p className="g-lede">Tap what you remember. We&apos;ll turn it into a review you can change before posting.</p>
+              <hr />
+
+              {MAIN_TOPICS.map(topicRow)}
+              {showMore ? (
+                MORE_TOPICS.map(topicRow)
+              ) : (
+                <button type="button" className="g-more" onClick={() => setShowMore(true)}>
+                  + value, cleanliness and speed
+                </button>
+              )}
+
+              <div className="g-q">
+                <p className="g-l">
+                  What did you order? <small>optional</small>
+                </p>
+                <div className="g-tags">
+                  {dishes.map((d) => (
+                    <button key={d} type="button" className="on" aria-label={`Remove ${d}`} onClick={() => setDishes(dishes.filter((x) => x !== d))}>
+                      {d} ×
+                    </button>
+                  ))}
+                  {addingDish ? (
+                    <span className="g-dish">
+                      <input
+                        ref={dishRef}
+                        value={dishInput}
+                        maxLength={40}
+                        placeholder="e.g. Mutton biryani"
+                        aria-label="Dish name"
+                        onChange={(e) => setDishInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addDish();
+                          }
+                        }}
+                        onBlur={addDish}
+                      />
+                    </span>
+                  ) : (
+                    dishes.length < 4 && (
+                      <button type="button" className="add" onClick={() => setAddingDish(true)}>
+                        + add a dish
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="g-q">
+                <p className="g-l">
+                  Who were you with? <small>optional</small>
+                </p>
+                <div className="g-tags">
+                  {OCCASIONS.map((o) => (
+                    <button key={o} type="button" className={occasion === o ? "on" : undefined} aria-pressed={occasion === o} onClick={() => setOccasion(occasion === o ? undefined : o)}>
+                      {o}
                     </button>
                   ))}
                 </div>
               </div>
-            ))}
-          </section>
 
-          <section className="card">
-            <label className="topic-label" htmlFor="dish">What did you have?</label>
-            <div className="row">
-              <input
-                id="dish"
-                value={dishInput}
-                maxLength={40}
-                placeholder="e.g. Chicken biryani"
-                onChange={(e) => setDishInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addDish())}
-              />
-              <button type="button" className="btn-secondary" onClick={addDish}>Add</button>
-            </div>
-            {dishes.length > 0 && (
-              <div className="chips">
-                {dishes.map((d) => (
-                  <button key={d} type="button" className="chip on" onClick={() => setDishes(dishes.filter((x) => x !== d))}>
-                    {d} ✕
+              <div className="g-q last">
+                {addingNote ? (
+                  <>
+                    <label className="g-l" htmlFor="note">
+                      Anything else? <small>optional</small>
+                    </label>
+                    <textarea id="note" rows={2} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Say it however you like" />
+                  </>
+                ) : (
+                  <button type="button" className="g-more" onClick={() => setAddingNote(true)}>
+                    + add something in your own words
                   </button>
-                ))}
+                )}
               </div>
-            )}
 
-            <span className="topic-label">Occasion</span>
-            <div className="chips">
-              {OCCASIONS.map((o) => (
-                <button key={o} type="button" className={`chip ${occasion === o ? "on" : ""}`} onClick={() => setOccasion(occasion === o ? undefined : o)}>
-                  {o}
+              {error && <p className="g-error" role="alert">{error}</p>}
+              <div className="g-actions">
+                <button type="button" className="g-btn" disabled={!hasChoice || loading} onClick={writeDraft}>
+                  {loading ? "Writing…" : "Write it for me"}
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="g-alt"
+                  onClick={() => {
+                    setSource("manual");
+                    setDraft("");
+                    setStep("edit");
+                  }}
+                >
+                  I&apos;ll write my own
+                </button>
+              </div>
             </div>
-
-            <label className="topic-label" htmlFor="note">Anything else? (optional)</label>
-            <textarea id="note" rows={2} maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Say it however you like" />
-          </section>
-
-          {error && <p className="error">{error}</p>}
-          <button type="button" className="btn-primary" disabled={!hasChoice || loading} onClick={writeDraft}>
-            {loading ? "Writing…" : "Write my review"}
-          </button>
-          <button type="button" className="link" onClick={() => { setSource("manual"); setStep("edit"); }}>
-            I'd rather write it myself
-          </button>
+          </main>
+          <p className="g-foot">Everyone gets the same page. Nothing here is posted until you post it yourself on Google.</p>
         </>
       )}
 
       {step === "edit" && (
         <>
-          <section className="card">
-            <label className="topic-label" htmlFor="draft">Your review</label>
-            <textarea id="draft" rows={7} value={draft} onChange={(e) => { setDraft(e.target.value); }} placeholder="Write about your visit" />
-            <p className="hint">Change anything so it says exactly what you think. You'll post it yourself on Google.</p>
-            {source !== "manual" && (
-              <button type="button" className="btn-secondary" disabled={loading} onClick={writeDraft}>
-                {loading ? "Writing…" : "Try a different version"}
-              </button>
-            )}
-          </section>
+          <main className="g-card">
+            <div className="g-inner">
+              <h1>{source === "manual" ? "In your words" : "Here's a start"}</h1>
+              <p className="g-lede">
+                {source === "manual" ? "Write a few lines about your visit." : "It's your review. Change any word, or add something we missed."}
+              </p>
+              <hr />
 
-          <section className="card">
-            <label className="topic-label" htmlFor="name">Your first name (optional)</label>
-            <input id="name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Helps our team thank you" />
-          </section>
+              <div className="g-ta">
+                <textarea
+                  id="draft"
+                  aria-label="Your review"
+                  rows={8}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Write about your visit"
+                />
+                <span className="g-count" aria-hidden="true">{draft.length}</span>
+              </div>
+              <div className="g-row">
+                {source !== "manual" ? (
+                  <button type="button" className="g-link" disabled={loading} onClick={writeDraft}>
+                    {loading ? "Writing…" : "Write it differently"}
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button type="button" className="g-link soft" onClick={() => setStep("choose")}>
+                  Go back to my choices
+                </button>
+              </div>
 
-          {copyFailed ? (
-            <div className="card">
-              <p>Your browser blocked copying. Press and hold the text above, choose Copy, then:</p>
-              <a className="btn-primary" href={googleUrl}>Open Google reviews</a>
+              <div className="g-field">
+                <label htmlFor="name">
+                  Your first name <em>(optional)</em>
+                </label>
+                <input id="name" value={name} maxLength={60} autoComplete="given-name" onChange={(e) => setName(e.target.value)} />
+              </div>
+
+              {copyFailed ? (
+                <div className="g-note">
+                  Your browser blocked copying. Press and hold your review above, choose Copy, then open Google.
+                  <a className="g-btn block" href={googleUrl}>
+                    Open Google
+                  </a>
+                </div>
+              ) : (
+                <>
+                  <p className="g-note">Next, Google opens with your review copied. Pick your stars, paste, and tap Post.</p>
+                  <button type="button" className="g-btn block" onClick={copyAndGo}>
+                    Copy and open Google
+                  </button>
+                </>
+              )}
             </div>
-          ) : (
-            <button type="button" className="btn-primary" onClick={copyAndGo}>
-              Copy &amp; open Google reviews
-            </button>
-          )}
-          <p className="hint center">On Google, pick your stars, paste your review and tap Post.</p>
-          <button type="button" className="link" onClick={() => setStep("choose")}>Back</button>
+          </main>
+          <p className="g-foot">We never see your Google account and can&apos;t post for you.</p>
         </>
       )}
-    </main>
+    </div>
   );
 }

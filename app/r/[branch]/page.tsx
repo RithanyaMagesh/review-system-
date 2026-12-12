@@ -1,5 +1,6 @@
 import { getPlaceId, writeReviewUrl } from "@/lib/place";
 import { ReviewFlow } from "./review-flow";
+import "./guest.css";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,9 @@ export default async function QrLanding({
 
   if (!placeId) {
     return (
-      <main className="wrap">
-        <h1>Thanks for visiting!</h1>
-        <p className="muted">Reviews aren't set up yet. Please let our staff know.</p>
+      <main className="g-screen g-plain">
+        <h1>Thanks for visiting</h1>
+        <p>Reviews aren&apos;t set up yet. Please let our staff know.</p>
       </main>
     );
   }

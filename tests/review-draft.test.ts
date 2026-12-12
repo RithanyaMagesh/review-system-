@@ -4,7 +4,7 @@ import { buildPrompt, composeLocal, generateWithGemini, parseDraftInput } from "
 const input = {
   ratings: { food: "loved", service: "improve", ambience: "okay" } as const,
   dishes: ["Mutton biryani"],
-  occasion: "Family meal",
+  occasion: "Family",
   note: "will come back",
 };
 
@@ -71,8 +71,16 @@ describe("composeLocal grammar", () => {
 
 describe("composeLocal occasions", () => {
   it("reads naturally for every occasion", () => {
-    for (const o of ["Family meal", "With friends", "Date", "Solo", "Work lunch", "Celebration"]) {
-      for (let i = 0; i < 20; i++) expect(composeLocal({ ratings: { food: "loved" }, dishes: [], occasion: o })).not.toMatch(/for a with|for a date\./);
+    for (const o of ["Family", "Friends", "Partner", "Just me"]) {
+      for (let i = 0; i < 20; i++) expect(composeLocal({ ratings: { food: "loved" }, dishes: [], occasion: o })).not.toMatch(/with just me|with family\b|with partner\b/i);
+    }
+  });
+});
+
+describe("composeLocal dishes", () => {
+  it("uses plural verbs for more than one dish", () => {
+    for (let i = 0; i < 30; i++) {
+      expect(composeLocal({ ratings: { food: "loved" }, dishes: ["Mutton biryani", "Chicken 65"] })).not.toMatch(/Chicken 65 was/);
     }
   });
 });
