@@ -7,12 +7,12 @@ describe("parseEvent", () => {
   it("accepts a valid redirect and drops unknown chips", () => {
     const e = parseEvent({
       event: "redirect", visit_id: visit, table_label: " Table 4 ", optional_name: "Priya",
-      ratings: { food: "loved", hack: "x", service: "great" }, dishes: ["Biryani", 3, ""], occasion: "Family meal",
+      ratings: { food: "loved", hack: "x", service: "great" }, dishes: ["Biryani", 3, ""], occasion: "Family",
       draft_source: "ai", draft_char_count: 280.7,
     });
     expect(e).toMatchObject({
       event: "redirect", table_label: "Table 4", optional_name: "Priya", ratings: { food: "loved" },
-      dishes: ["Biryani"], occasion: "Family meal", draft_source: "ai", draft_char_count: 280,
+      dishes: ["Biryani"], occasion: "Family", draft_source: "ai", draft_char_count: 280,
     });
   });
   it("rejects bad ids and events, and only keeps names on redirect", () => {
