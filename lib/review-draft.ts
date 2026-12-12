@@ -48,7 +48,7 @@ export function buildPrompt(input: DraftInput, rand = Math.random) {
   const lines: string[] = [];
   for (const [k, v] of Object.entries(input.ratings)) lines.push(`- ${TOPICS[k as TopicKey]}: ${FEELINGS[v as Feeling]}`);
   if (input.dishes.length) lines.push(`- Dishes they ordered: ${input.dishes.join(", ")}`);
-  if (input.occasion) lines.push(`- Occasion: ${input.occasion}`);
+  if (input.occasion) lines.push(`- Who they came with: ${input.occasion}`);
   if (input.note) lines.push(`- Their own words: "${input.note}"`);
 
   const system = [
@@ -122,16 +122,15 @@ const PHRASES: Record<TopicKey, Record<Feeling, string[]>> = {
 
 const DISH_LINES = {
   loved: ["The {d} was a highlight.", "Really enjoyed the {d}.", "Try the {d}, it was great."],
+  lovedMany: ["The {d} were the highlights.", "Really enjoyed the {d}.", "Try the {d}, all great."],
   neutral: ["We had the {d}.", "I ordered the {d}.", "We tried the {d}."],
 };
-const OCCASION_LINES = ["Came here for {o}.", "Visited for {o}.", "Stopped by for {o}."];
+const OCCASION_LINES = ["Came here with {o}.", "Went with {o}.", "Had dinner here with {o}."];
+const SOLO_LINES = ["Came by on my own.", "Ate here on my own.", "Stopped in by myself."];
 const OCCASION_PHRASE: Record<string, string> = {
-  "Family meal": "a family meal",
-  "With friends": "a meal with friends",
-  Date: "a date night",
-  Solo: "a quiet solo meal",
-  "Work lunch": "a work lunch",
-  Celebration: "a celebration",
+  Family: "the family",
+  Friends: "friends",
+  Partner: "my partner",
 };
 
 export function composeLocal(input: DraftInput, rand = Math.random): string {
@@ -140,7 +139,9 @@ export function composeLocal(input: DraftInput, rand = Math.random): string {
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
   const parts: string[] = [];
-  if (input.occasion && rand() < 0.7) parts.push(pick(OCCASION_LINES).replace("{o}", OCCASION_PHRASE[input.occasion] ?? input.occasion.toLowerCase()));
+  if (input.occasion && rand() < 0.7) {
+    parts.push(input.occasion === "Just me" ? pick(SOLO_LINES) : pick(OCCASION_LINES).replace("{o}", OCCASION_PHRASE[input.occasion] ?? input.occasion.toLowerCase()));
+  }
 
   const clauses = shuffle(Object.entries(input.ratings).map(([k, v]) => pick(PHRASES[k as TopicKey][v as Feeling])));
   for (let i = 0; i < clauses.length; i += 2) {
@@ -152,7 +153,7 @@ export function composeLocal(input: DraftInput, rand = Math.random): string {
   if (input.dishes.length) {
     const lovedFood = input.ratings.food === "loved";
     const d = input.dishes.length === 1 ? input.dishes[0] : `${input.dishes.slice(0, -1).join(", ")} and ${input.dishes.at(-1)}`;
-    parts.splice(rand() < 0.5 ? 0 : parts.length, 0, pick(lovedFood ? DISH_LINES.loved : DISH_LINES.neutral).replace("{d}", d));
+    parts.splice(rand() < 0.5 ? 0 : parts.length, 0, pick(lovedFood ? (input.dishes.length > 1 ? DISH_LINES.lovedMany : DISH_LINES.loved) : DISH_LINES.neutral).replace("{d}", d));
   }
   if (input.note) parts.push(/[.!?]$/.test(input.note) ? cap(input.note) : cap(input.note) + ".");
   return parts.join(" ").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim();

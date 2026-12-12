@@ -9,6 +9,14 @@ export async function POST(req: Request) {
     return NextResponse.redirect(new URL("/dashboard/login?error=1", req.url), 303);
   }
   const res = NextResponse.redirect(new URL("/dashboard", req.url), 303);
-  res.cookies.set(SESSION_COOKIE, createSession(), { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: SESSION_TTL_S });
+  // "Keep me signed in" keeps the cookie for 14 days; otherwise it ends when the browser closes.
+  const keep = form.get("keep") === "on";
+  res.cookies.set(SESSION_COOKIE, createSession(), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    ...(keep ? { maxAge: SESSION_TTL_S } : {}),
+  });
   return res;
 }
