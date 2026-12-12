@@ -30,6 +30,7 @@ export function isValidSession(value: string | undefined, secret = requireEnv("S
 
 /** Constant-time comparison against DASHBOARD_PASSWORD. */
 export function checkPassword(pw: string, expected = process.env.DASHBOARD_PASSWORD): boolean {
+  expected = expected?.trim();
   if (!expected) return false;
   const h = (s: string) => createHmac("sha256", "pw").update(s).digest();
   return timingSafeEqual(h(pw), h(expected));

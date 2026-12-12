@@ -5,9 +5,9 @@ import { useState } from "react";
 export function PasswordField() {
   const [show, setShow] = useState(false);
   return (
-    <div className="l-row">
+    <div className="si-row">
       <input id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" required autoFocus />
-      <button type="button" className="l-show" aria-pressed={show} onClick={() => setShow(!show)}>
+      <button type="button" className="si-show" aria-pressed={show} onClick={() => setShow(!show)}>
         {show ? "Hide" : "Show"}
       </button>
     </div>
