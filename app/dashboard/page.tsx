@@ -3,7 +3,6 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { requireTeam } from "@/lib/auth";
 import { getDaily, getRecentRedirects, getSummary, getTables, getTrends } from "@/lib/dashboard-data";
 import { parseRange, pct, RANGES, titleCase } from "@/lib/dashboard-logic";
-import { getPlaceId, manageReviewsUrl, publicReviewsUrl } from "@/lib/place";
 import { FEELINGS, TOPICS, type TopicKey } from "@/lib/review-topics";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +22,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const [summary, tables, daily, trends, recent] = await Promise.all([
     getSummary(days), getTables(days), getDaily(days), getTrends(days), getRecentRedirects(),
   ]);
-  const placeId = getPlaceId();
   const maxDay = Math.max(1, ...daily.map((d) => d.scans));
 
   const maxDish = Math.max(1, ...trends.dishes.map((d) => d.n));
@@ -44,15 +42,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </nav>
         </header>
 
-        <section className="d-kpis" aria-label="Summary">
+        <section className="d-kpis three" aria-label="Summary">
           <div className="d-kpi"><span>QR scans</span><strong>{summary.scans}</strong><small>guests opened the review page</small></div>
           <div className="d-kpi"><span>Used the AI draft</span><strong>{summary.drafted}</strong><small>{pct(summary.drafted, summary.scans)}% of scans</small></div>
           <div className="d-kpi hero"><span>Sent to Google</span><strong>{summary.redirected}</strong><small>{pct(summary.redirected, summary.scans)}% of scans tapped Copy and open Google</small></div>
-          <p className="d-kpi-note">
-            Sent to Google counts taps, not posted reviews. Guests post from their own account, so the real count is in{" "}
-            <a href={manageReviewsUrl()} target="_blank" rel="noopener noreferrer">Google Business Profile</a>
-            {placeId && <>. You can also <a href={publicReviewsUrl(placeId)} target="_blank" rel="noopener noreferrer">see the public reviews</a></>}.
-          </p>
         </section>
 
         <div className="d-row">
