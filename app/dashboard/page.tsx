@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DashboardShell } from "@/components/dashboard-shell";
 import { requireTeam } from "@/lib/auth";
 import { getDaily, getRecentRedirects, getSummary, getTables, getTrends } from "@/lib/dashboard-data";
 import { parseRange, pct, RANGES, titleCase } from "@/lib/dashboard-logic";
@@ -25,122 +26,137 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const placeId = getPlaceId();
   const maxDay = Math.max(1, ...daily.map((d) => d.scans));
 
+  const maxDish = Math.max(1, ...trends.dishes.map((d) => d.n));
+  const from = new Date(Date.now() - (days - 1) * 86400_000);
+  const spanFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", timeZone: tz });
+
   return (
-    <main className="wrap wide">
-      <div className="topbar">
-        <h1>{process.env.RESTAURANT_NAME ?? "QR reviews"}</h1>
-        <div className="actions-top">
-          <a className="btn-primary" href={manageReviewsUrl()} target="_blank" rel="noopener noreferrer">Manage Google Reviews ↗</a>
-          <form method="post" action="/api/dashboard/logout"><button className="link" type="submit">Sign out</button></form>
+    <DashboardShell active="overview">
+        <header className="d-top">
+          <div>
+            <h1>{RANGES[range]}</h1>
+            <p className="d-subline">{spanFmt.format(from)} to {spanFmt.format(new Date())}</p>
+          </div>
+          <nav className="d-range" aria-label="Date range">
+            {Object.keys(RANGES).map((k) => (
+              <Link key={k} className={k === range ? "on" : undefined} aria-current={k === range ? "page" : undefined} href={`?range=${k}`}>{k} days</Link>
+            ))}
+          </nav>
+        </header>
+
+        <section className="d-kpis" aria-label="Summary">
+          <div className="d-kpi"><span>QR scans</span><strong>{summary.scans}</strong><small>guests opened the review page</small></div>
+          <div className="d-kpi"><span>Used the AI draft</span><strong>{summary.drafted}</strong><small>{pct(summary.drafted, summary.scans)}% of scans</small></div>
+          <div className="d-kpi hero"><span>Sent to Google</span><strong>{summary.redirected}</strong><small>{pct(summary.redirected, summary.scans)}% of scans tapped Copy and open Google</small></div>
+          <p className="d-kpi-note">
+            Sent to Google counts taps, not posted reviews. Guests post from their own account, so the real count is in{" "}
+            <a href={manageReviewsUrl()} target="_blank" rel="noopener noreferrer">Google Business Profile</a>
+            {placeId && <>. You can also <a href={publicReviewsUrl(placeId)} target="_blank" rel="noopener noreferrer">see the public reviews</a></>}.
+          </p>
+        </section>
+
+        <div className="d-row">
+          <section className="d-card">
+            <div className="d-ch">
+              <h2>Scans by day</h2>
+              <p className="d-legend"><i className="d-sw scan" />Scans <i className="d-sw sent" />Sent to Google</p>
+            </div>
+            <div className="d-bars" role="img" aria-label="Daily QR scans and guests sent to Google">
+              {daily.map((d) => (
+                <div key={d.day} className="d-bar" title={`${d.day}: ${d.scans} scans, ${d.redirects} sent to Google`}>
+                  <div className="d-b-scan" style={{ height: `${(d.scans / maxDay) * 100}%` }}>
+                    <div className="d-b-sent" style={{ height: `${d.scans ? (d.redirects / d.scans) * 100 : 0}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="d-axis"><span>{dayFmt.format(new Date(daily[0].day))}</span><span>{dayFmt.format(new Date(daily.at(-1)!.day))}</span></div>
+          </section>
+
+          <section className="d-card">
+            <div className="d-ch"><h2>By table</h2></div>
+            {tables.length === 0 ? <p className="d-muted">No scans in this period.</p> : (
+              <table className="d-tbl">
+                <thead><tr><th>Table</th><th className="num">Scans</th><th className="num">Sent</th><th>Rate</th></tr></thead>
+                <tbody>
+                  {tables.map((t) => (
+                    <tr key={t.table_label}>
+                      <td>{t.table_label}</td>
+                      <td className="num">{t.scans}</td>
+                      <td className="num">{t.redirected}</td>
+                      <td><div className="d-rate"><span className="d-track"><span style={{ width: `${pct(t.redirected, t.scans)}%` }} /></span><b>{pct(t.redirected, t.scans)}%</b></div></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
         </div>
-      </div>
 
-      <nav className="filters" aria-label="Date range">
-        {Object.entries(RANGES).map(([k, label]) => (
-          <Link key={k} className={k === range ? "chip on" : "chip"} href={`?range=${k}`}>{label}</Link>
-        ))}
-      </nav>
-
-      <section className="kpis">
-        <div className="kpi"><span>QR scans</span><strong>{summary.scans}</strong><small>guests who opened the page</small></div>
-        <div className="kpi"><span>Used the AI draft</span><strong>{summary.drafted}</strong><small>{pct(summary.drafted, summary.scans)}% of scans</small></div>
-        <div className="kpi"><span>Sent to Google</span><strong>{summary.redirected}</strong><small>{pct(summary.redirected, summary.scans)}% of scans tapped the button</small></div>
-      </section>
-      <p className="banner info">
-        &ldquo;Sent to Google&rdquo; means the guest tapped <em>Copy &amp; open Google</em>. We can&rsquo;t see whether they pressed Post.
-        Reviews that were actually posted are only in your Google Business Profile.{" "}
-        <a href={manageReviewsUrl()} target="_blank" rel="noopener noreferrer">Open it</a>
-        {placeId && <> or <a href={publicReviewsUrl(placeId)} target="_blank" rel="noopener noreferrer">see the public reviews</a></>}.
-      </p>
-
-      <div className="grid">
-        <section className="card">
-          <h2>Scans per day</h2>
-          <div className="bars" role="img" aria-label="Daily QR scans and guests sent to Google">
-            {daily.map((d) => (
-              <div key={d.day} className="bar" title={`${d.day}: ${d.scans} scans, ${d.redirects} sent to Google`}>
-                <div className="bar-scan" style={{ height: `${(d.scans / maxDay) * 100}%` }}>
-                  <div className="bar-sent" style={{ height: `${d.scans ? (d.redirects / d.scans) * 100 : 0}%` }} />
+        <div className="d-row">
+          <section className="d-card">
+            <div className="d-ch">
+              <h2>What guests tapped</h2>
+              <p className="d-legend"><i className="d-sw loved" />{FEELINGS.loved} <i className="d-sw okay" />{FEELINGS.okay} <i className="d-sw improve" />{FEELINGS.improve}</p>
+            </div>
+            <p className="d-aside">From the choices guests made before their draft was written. Not their Google star rating.</p>
+            {trends.topics.length === 0 ? <p className="d-muted">Nothing yet.</p> : trends.topics.map((t) => (
+              <div key={t.topic} className="d-trend">
+                <div className="d-th"><span>{TOPICS[t.topic as TopicKey]}</span><small>{t.total} guests</small></div>
+                <div className="d-stack" aria-label={`${t.label}: ${t.counts.loved} loved, ${t.counts.okay} okay, ${t.counts.improve} could be better`}>
+                  {(["loved", "okay", "improve"] as const).map((f) => t.counts[f] > 0 && (
+                    <span key={f} className={f} style={{ width: `${(t.counts[f] / t.total) * 100}%` }}>{pct(t.counts[f], t.total)}%</span>
+                  ))}
                 </div>
               </div>
             ))}
-          </div>
-          <div className="bar-axis"><span>{dayFmt.format(new Date(daily[0].day))}</span><span>{dayFmt.format(new Date(daily.at(-1)!.day))}</span></div>
-          <p className="legend"><i className="sw scan" /> Scans <i className="sw sent" /> Sent to Google</p>
-        </section>
+          </section>
 
-        <section className="card">
-          <h2>By table</h2>
-          {tables.length === 0 ? <p className="muted">No scans in this period.</p> : (
-            <table>
-              <thead><tr><th>Table</th><th className="num">Scans</th><th className="num">Sent to Google</th><th className="num">Rate</th></tr></thead>
-              <tbody>
-                {tables.map((t) => (
-                  <tr key={t.table_label}>
-                    <td>{t.table_label}</td><td className="num">{t.scans}</td><td className="num">{t.redirected}</td>
-                    <td className="num">{pct(t.redirected, t.scans)}%</td>
-                  </tr>
+          <section className="d-card">
+            <div className="d-ch"><h2>Dishes mentioned</h2></div>
+            {trends.dishes.length === 0 ? <p className="d-muted">Nothing yet.</p> : (
+              <ul className="d-dishes">
+                {trends.dishes.map((d) => (
+                  <li key={d.dish}><span>{titleCase(d.dish)}</span><i style={{ width: `${(d.n / maxDish) * 100}%` }} /><b>{d.n}</b></li>
                 ))}
+              </ul>
+            )}
+            {trends.occasions.length > 0 && (
+              <>
+                <h3 className="d-sub2">Who they came with</h3>
+                <table className="d-tbl"><tbody>{trends.occasions.map((o) => <tr key={o.occasion}><td>{o.occasion}</td><td className="num">{o.n}</td></tr>)}</tbody></table>
+              </>
+            )}
+          </section>
+        </div>
+
+        <section className="d-ledger">
+          <div className="d-ch">
+            <h2>Recently sent to Google</h2>
+            <p className="d-muted">Names only when the guest typed one</p>
+          </div>
+          {recent.length === 0 ? <p className="d-muted">No guests yet.</p> : (
+            <table className="d-tbl">
+              <thead><tr><th>When</th><th>Table</th><th>Name</th><th>What they tapped</th></tr></thead>
+              <tbody>
+                {recent.map((r, i) => {
+                  const taps = [
+                    ...Object.entries(r.ratings).map(([k, v]) => `${TOPICS[k as TopicKey] ?? k}: ${FEELINGS[v as keyof typeof FEELINGS] ?? v}`),
+                    r.dishes.join(", "),
+                  ].filter(Boolean);
+                  return (
+                    <tr key={i}>
+                      <td className="t">{timeFmt.format(r.created_at)}</td>
+                      <td>{r.table_label ?? "No table"}</td>
+                      <td className={r.optional_name ? undefined : "d-muted"}>{r.optional_name ?? "Not given"}</td>
+                      <td>{taps.length ? taps.map((x) => <span key={x} className="d-tap">{x}</span>) : "Wrote their own review"}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
         </section>
-      </div>
-
-      <div className="grid">
-        <section className="card">
-          <h2>What guests tapped</h2>
-          <p className="muted small">From the choices guests made before their review was drafted. This is not their Google star rating.</p>
-          {trends.topics.length === 0 ? <p className="muted">Nothing yet.</p> : trends.topics.map((t) => (
-            <div key={t.topic} className="trend">
-              <div className="trend-head"><span>{TOPICS[t.topic as TopicKey]}</span><span className="muted small">{t.total} guests</span></div>
-              <div className="stack" aria-label={`${t.label}: ${t.counts.loved} loved, ${t.counts.okay} okay, ${t.counts.improve} could be better`}>
-                {(["loved", "okay", "improve"] as const).map((f) => t.counts[f] > 0 && (
-                  <div key={f} className={`seg-${f}`} style={{ width: `${pct(t.counts[f], t.total)}%` }}>{pct(t.counts[f], t.total)}%</div>
-                ))}
-              </div>
-            </div>
-          ))}
-          <p className="legend"><i className="sw loved" /> {FEELINGS.loved} <i className="sw okay" /> {FEELINGS.okay} <i className="sw improve" /> {FEELINGS.improve}</p>
-        </section>
-
-        <section className="card">
-          <h2>Dishes mentioned</h2>
-          {trends.dishes.length === 0 ? <p className="muted">Nothing yet.</p> : (
-            <table><tbody>{trends.dishes.map((d) => <tr key={d.dish}><td>{titleCase(d.dish)}</td><td className="num">{d.n}</td></tr>)}</tbody></table>
-          )}
-          {trends.occasions.length > 0 && (
-            <>
-              <h2 className="sub">Occasions</h2>
-              <table><tbody>{trends.occasions.map((o) => <tr key={o.occasion}><td>{o.occasion}</td><td className="num">{o.n}</td></tr>)}</tbody></table>
-            </>
-          )}
-        </section>
-      </div>
-
-      <section className="card">
-        <h2>Recently sent to Google</h2>
-        {recent.length === 0 ? <p className="muted">No guests yet.</p> : (
-          <table>
-            <thead><tr><th>When</th><th>Table</th><th>Name</th><th>What they tapped</th></tr></thead>
-            <tbody>
-              {recent.map((r, i) => (
-                <tr key={i}>
-                  <td className="nowrap">{timeFmt.format(r.created_at)}</td>
-                  <td>{r.table_label ?? "–"}</td>
-                  <td>{r.optional_name ?? "–"}</td>
-                  <td className="small">
-                    {[
-                      ...Object.entries(r.ratings).map(([k, v]) => `${TOPICS[k as TopicKey] ?? k}: ${FEELINGS[v as keyof typeof FEELINGS] ?? v}`),
-                      ...r.dishes,
-                    ].join(" · ") || "Wrote their own"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-    </main>
+    </DashboardShell>
   );
 }

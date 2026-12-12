@@ -11,12 +11,18 @@ Every guest gets the same page. There is no star rating and no branching on sent
 Each visit logs three events to `qr_events`: `scan` (page opened, counted once per visit), `draft`, and `redirect`.
 
 ## Dashboard (`/dashboard`)
-A single team password. The dashboard shows:
+A single team password. Three pages:
+
+**Overview**
 - QR scans, guests who used the AI draft, and guests **sent to Google**, for the last 7, 30 or 90 days
 - Scans per day, and results per table
 - What guests tapped (topic trends), dishes mentioned and occasions
 - Recent guests sent to Google
 - A **Manage Google Reviews** button that opens Google Business Profile
+
+**Tables and QR codes** (`/dashboard/tables`): printable QR cards, one per table, with each table's numbers. Set `TABLES` (for example `1-20, F1, F2`) and `PUBLIC_BASE_URL` (the final domain) before printing.
+
+**What guests say** (`/dashboard/guests`): topic trends, the topics most often marked Could be better, dishes, who guests came with, and the last 50 guests sent to Google.
 
 "Sent to Google" means the guest tapped the button. The app can't see whether they pressed Post, so the dashboard never calls these reviews.
 
@@ -25,7 +31,7 @@ A single team password. The dashboard shows:
 2. Create a Neon or Supabase database, set `DATABASE_URL` (pooled URL), then run `npm run db:migrate`.
 3. Copy `.env.example` to `.env.local` and set `GOOGLE_PLACE_ID`, `DASHBOARD_PASSWORD` and `SESSION_SECRET` (`openssl rand -base64 32`).
 4. Run `npm run dev`, then open `/r/main?table=1` and `/dashboard/login`.
-5. Print one QR code per table, pointing to `https://<domain>/r/main?table=<n>`.
+5. Set `PUBLIC_BASE_URL` and `TABLES`, then print the cards from **Tables and QR codes**. Each code points to `https://<domain>/r/main?table=<n>`.
 
 ## Scripts
 `npm test` · `npm run typecheck` · `npm run build`
