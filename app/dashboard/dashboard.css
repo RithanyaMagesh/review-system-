@@ -128,10 +128,10 @@
 .si-help { font-size: 13px; line-height: 1.5; color: var(--soft); margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); }
 @media (max-width: 760px) {
   .si-page { flex-direction: column; }
-  .si-panel { flex: none; flex-direction: row; align-items: center; gap: 16px; padding: 24px 20px; }
+  .si-panel { flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 16px; padding: 24px 20px; }
   .si-panel img { width: 56px; height: 56px; box-shadow: 0 0 0 2px var(--gold2); }
   .si-panel .si-bn { font-size: 24px; margin: 0; }
-  .si-panel p { display: none; }
+  .si-panel p:not(.si-bn) { display: none; }
   .si-side { align-items: flex-start; padding: 24px 16px; }
   .si-form { padding: 28px 24px; }
   .si-form h1 { font-size: 36px; }

@@ -1,10 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Libre_Franklin, Marcellus } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const cormorant = Cormorant_Garamond({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-cormorant", display: "swap" });
-const franklin = Libre_Franklin({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-franklin", display: "swap" });
-const marcellus = Marcellus({ subsets: ["latin"], weight: "400", variable: "--font-marcellus", display: "swap" });
+// Fonts ship with the app (latin subset, OFL licensed), so pages look right even
+// when the machine running it can't reach Google Fonts.
+const cormorant = localFont({
+  src: [
+    { path: "./fonts/cormorant-garamond.woff2", weight: "500 700", style: "normal" },
+    { path: "./fonts/cormorant-garamond-italic.woff2", weight: "500", style: "italic" },
+  ],
+  variable: "--font-cormorant",
+  display: "swap",
+});
+const franklin = localFont({ src: "./fonts/libre-franklin.woff2", weight: "400 600", variable: "--font-franklin", display: "swap" });
+const marcellus = localFont({ src: "./fonts/marcellus.woff2", weight: "400", variable: "--font-marcellus", display: "swap" });
 
 export const metadata: Metadata = {
   title: process.env.RESTAURANT_NAME ?? "Reviews",

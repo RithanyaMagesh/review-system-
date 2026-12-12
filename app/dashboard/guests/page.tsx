@@ -58,7 +58,7 @@ export default async function GuestsPage({ searchParams }: { searchParams: Promi
           </div>
           {trends.topics.length === 0 ? <p className="d-muted">Nothing yet.</p> : trends.topics.map((t) => (
             <div key={t.topic} className="d-trend">
-              <div className="d-th"><span>{TOPICS[t.topic as TopicKey]}</span><small>{t.total} guests</small></div>
+              <div className="d-th"><span>{TOPICS[t.topic as TopicKey]}</span><small>{t.total} {t.total === 1 ? "guest" : "guests"}</small></div>
               <div className="d-stack" aria-label={`${t.label}: ${t.counts.loved} loved, ${t.counts.okay} okay, ${t.counts.improve} could be better`}>
                 {(["loved", "okay", "improve"] as const).map((f) => t.counts[f] > 0 && (
                   <span key={f} className={f} style={{ width: `${(t.counts[f] / t.total) * 100}%` }}>{pct(t.counts[f], t.total)}%</span>
