@@ -166,3 +166,5 @@
   .d-qr-card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .d-ledger td, .d-ledger th { padding-right: 16px; }
+.d-kpis.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 760px) { .d-kpis.three { grid-template-columns: 1fr; } }
