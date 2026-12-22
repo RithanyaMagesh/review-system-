@@ -74,7 +74,7 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
                 <div className="d-qr-code" dangerouslySetInnerHTML={{ __html: c.svg }} />
                 <p className="d-qr-table">Table {c.label}</p>
                 <p className="d-qr-stat no-print">
-                  {s ? `${s.scans} scans, ${s.redirected} sent to Google (${pct(s.redirected, s.scans)}%) in 30 days` : "No scans yet"}
+                  {s ? `${s.scans} ${s.scans === 1 ? "scan" : "scans"}, ${s.redirected} sent to Google (${pct(s.redirected, s.scans)}%) in 30 days` : "No scans yet"}
                 </p>
                 <a className="d-qr-link no-print" href={c.url} target="_blank" rel="noopener noreferrer">Test this code</a>
               </div>
