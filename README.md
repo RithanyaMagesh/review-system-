@@ -5,7 +5,7 @@ A QR flow that helps restaurant guests write and post a Google review, and a sma
 ## Guest flow (`/r/main?table=4`)
 Every guest gets the same page. There is no star rating and no branching on sentiment.
 1. The guest taps how each part of the visit felt (*Loved it / It was okay / Could be better*), plus dishes, occasion and an optional note.
-2. **Write my review** asks `POST /api/review-draft`, which uses Gemini (REST) if `GEMINI_API_KEY` is set and otherwise a built-in writer. The guest edits the draft.
+2. **Write my review** asks `POST /api/review-draft`, which uses Gemini (REST) if `GEMINI_API_KEY` is set and otherwise a built-in writer. Gemini use is capped at 5 drafts a day per phone (anonymous cookie) and 20 a minute / 200 a day per IP; past that the guest quietly gets the built-in writer. Change the caps with the `AI_LIMIT_*` env vars. The guest edits the draft.
 3. **Copy & open Google** copies the text and opens `https://search.google.com/local/writereview?placeid=…`. The guest picks stars, pastes and posts with their own account.
 
 Each visit logs three events to `qr_events`: `scan` (page opened, counted once per visit), `draft`, and `redirect`.
