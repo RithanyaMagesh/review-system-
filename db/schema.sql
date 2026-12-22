@@ -22,3 +22,13 @@ CREATE INDEX IF NOT EXISTS qr_events_created_at_idx ON qr_events (created_at DES
 CREATE INDEX IF NOT EXISTS qr_events_visit_idx ON qr_events (visit_id, event);
 -- A page reload must not count as a second scan.
 CREATE UNIQUE INDEX IF NOT EXISTS qr_events_one_scan_per_visit ON qr_events (visit_id) WHERE event = 'scan';
+
+-- Rate limits on AI drafts: one counter per phone or hashed IP per minute/day window.
+-- Rows older than two days are deleted by the app.
+CREATE TABLE IF NOT EXISTS ai_rate_limits (
+  key           TEXT NOT NULL,          -- e.g. ph:d:<phone id> or ip:d:<ip hash>
+  window_start  TIMESTAMPTZ NOT NULL,
+  count         INT NOT NULL DEFAULT 1,
+  PRIMARY KEY (key, window_start)
+);
+CREATE INDEX IF NOT EXISTS ai_rate_limits_window_idx ON ai_rate_limits (window_start);

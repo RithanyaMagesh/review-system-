@@ -159,9 +159,10 @@ export function composeLocal(input: DraftInput, rand = Math.random): string {
   return parts.join(" ").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim();
 }
 
-export async function generateDraft(input: DraftInput): Promise<{ draft: string; source: "ai" | "local" }> {
+export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<boolean> } = {}): Promise<{ draft: string; source: "ai" | "local" }> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (apiKey) {
+  // The rate limit is only checked (and counted) when a Gemini call would actually happen.
+  if (apiKey && (!opts.allowAi || (await opts.allowAi()))) {
     try {
       const draft = await generateWithGemini(input, { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" });
       return { draft, source: "ai" };
