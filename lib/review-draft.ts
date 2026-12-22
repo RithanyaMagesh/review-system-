@@ -35,12 +35,14 @@ export function parseDraftInput(body: unknown): DraftInput | null {
 
 // ---------- Prompt for the hosted model ----------
 
-const OPENINGS = [
-  "Open with the dish they ate.",
-  "Open with the occasion or who they came with.",
-  "Open with their overall impression in a few plain words.",
-  "Open with the service.",
-  "Open with what stood out most, good or bad.",
+// Each opening is only offered when the guest gave that fact; otherwise the model
+// is pushed to invent it (e.g. "I came here with my family" with no companion picked).
+const OPENINGS: { text: string; needs?: (i: DraftInput) => boolean }[] = [
+  { text: "Open with the dish they ate.", needs: (i) => i.dishes.length > 0 },
+  { text: "Open with who they came with.", needs: (i) => !!i.occasion },
+  { text: "Open with the service.", needs: (i) => !!i.ratings.service },
+  { text: "Open with their overall impression in a few plain words." },
+  { text: "Open with what stood out most, good or bad." },
 ];
 const LENGTHS = ["2 sentences", "3 sentences", "3 to 4 short sentences"];
 
@@ -55,13 +57,15 @@ export function buildPrompt(input: DraftInput, rand = Math.random) {
     "You help a restaurant guest put their OWN experience into words for a Google review.",
     "Write in first person as the guest, casual and natural, like a real person typing on a phone.",
     "Use ONLY the facts provided. Never invent dishes, staff names, prices, wait times or details.",
+    "If a fact is not in the list, leave it out entirely: do not mention who they came with, the occasion, specific dishes or topics they did not rate.",
     "Reflect every feeling honestly: if something 'Could be better', say so plainly and politely. Do not make it more positive than given.",
     "No star ratings, hashtags, emojis, headings, quotation marks or marketing language. Do not mention AI or that this was assisted.",
     "Return only the review text.",
   ].join(" ");
 
   const pick = <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
-  const user = `What the guest told us:\n${lines.join("\n")}\n\nWrite ${pick(LENGTHS)}. ${pick(OPENINGS)}`;
+  const openings = OPENINGS.filter((o) => !o.needs || o.needs(input)).map((o) => o.text);
+  const user = `What the guest told us:\n${lines.join("\n")}\n\nWrite ${pick(LENGTHS)}. ${pick(openings)} Mention nothing that is not listed above.`;
   return { system, user };
 }
 
