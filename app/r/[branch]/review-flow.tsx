@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { pickVisitId } from "@/lib/visit";
 import { FEELINGS, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Props = { restaurantName: string; googleUrl: string; tableLabel: string | null };
@@ -33,14 +34,21 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-// One id per guest session, kept across reloads so a refresh isn't a second scan.
-function getVisitId(): string {
-  const KEY = "qr_visit_id";
-  let id = sessionStorage.getItem(KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem(KEY, id);
-  }
+// One visit per phone per table for a few hours. Kept in localStorage, not
+// sessionStorage, because scanning the same QR again opens a new tab, which
+// would otherwise count as a second scan. A refresh is covered too.
+const VISIT_KEY = "qr_visit";
+function getVisitId(table: string | null): string {
+  let store: Storage = sessionStorage;
+  try {
+    localStorage.setItem("qr_probe", "1");
+    localStorage.removeItem("qr_probe");
+    store = localStorage;
+  } catch {}
+  const { id, save } = pickVisitId(store.getItem(VISIT_KEY), table, Date.now(), () => crypto.randomUUID());
+  try {
+    store.setItem(VISIT_KEY, save);
+  } catch {}
   return id;
 }
 
@@ -72,7 +80,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
   const [visitId, setVisitId] = useState<string | null>(null);
   const [meal, setMeal] = useState("How was dinner tonight?");
   useEffect(() => {
-    const id = getVisitId();
+    const id = getVisitId(tableLabel);
     setVisitId(id);
     logEvent({ event: "scan", visit_id: id, table_label: tableLabel });
     const h = new Date().getHours();
