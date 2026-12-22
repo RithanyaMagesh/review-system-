@@ -41,6 +41,22 @@ describe("buildPrompt", () => {
   });
 });
 
+describe("buildPrompt openings", () => {
+  it("never asks to open with a fact the guest didn't give", () => {
+    const only = { ratings: { food: "loved" as const }, dishes: [] };
+    for (let i = 0; i < 20; i++) {
+      const { user } = buildPrompt(only, () => i / 20);
+      expect(user).not.toMatch(/who they came with|dish they ate|the service/);
+      expect(user).toMatch(/Mention nothing that is not listed/);
+    }
+  });
+  it("can open with companions or dishes when they were given", () => {
+    const users = Array.from({ length: 20 }, (_, i) => buildPrompt({ ...input, ratings: { ...input.ratings } }, () => i / 20).user).join(" ");
+    expect(users).toMatch(/who they came with/);
+    expect(users).toMatch(/dish they ate/);
+  });
+});
+
 describe("generateWithGemini", () => {
   it("calls the REST endpoint with the API key header and returns text", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
