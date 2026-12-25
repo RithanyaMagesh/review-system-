@@ -3,6 +3,7 @@
 // error) a local composer. Both write about a few of the chosen topics, not all of
 // them, so reviews from different guests don't read like the same list.
 
+import type { Allowance } from "./rate-limit";
 import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "./review-topics";
 export { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey };
 
@@ -65,7 +66,6 @@ const OPENINGS: { text: string; needs?: (i: DraftInput) => boolean }[] = [
   { text: "Open with the dish they ate.", needs: (i) => i.dishes.length > 0 },
   { text: "Open with who they came with.", needs: (i) => !!i.occasion },
   { text: "Open with the service.", needs: (i) => !!i.ratings.service },
-  { text: "Open with the visit itself in a few plain words." },
   { text: "Open with what stood out most, good or bad." },
   { text: "Open mid-thought, the way people do in a quick message, without starting on 'I'." },
 ];
@@ -90,9 +90,10 @@ export function buildPrompt(full: DraftInput, rand = Math.random) {
   const system = [
     "You help a restaurant guest put their OWN experience into words for a Google review.",
     "Write in first person as the guest, casual and natural, like a real person typing on a phone.",
-    "Use ONLY the facts provided. Never invent dishes, staff names, prices, wait times or details.",
+    "Use ONLY the facts provided. Never invent dishes, staff names, prices, wait times or details, and never say when they visited or which meal it was.",
     "If a fact is not in the list, leave it out entirely: do not mention who they came with, the occasion, specific dishes or topics they did not rate.",
     "Reflect every feeling honestly: if something 'Could be better', say so plainly and politely. Do not make it more positive than given.",
+    "Keep the strength of each feeling. 'Loved it' means really good, great, lovely or enjoyed, and nothing stronger: no 'amazing', 'fantastic', 'perfect', 'totally' or 'blew me away'. 'It was okay' means fine. 'Could be better' means mildly let down, not terrible.",
     "Never explain why something was good or bad, and never sum up the whole visit: the guest did not tell us either.",
     "Mention every topic in the list, including the good ones when there are also complaints.",
     "The feelings are button labels, not wording to copy: say each one in your own words, and never write a list of topics.",
@@ -109,24 +110,82 @@ export function buildPrompt(full: DraftInput, rand = Math.random) {
   return { system, user };
 }
 
-export async function generateWithGemini(input: DraftInput, opts: { apiKey: string; model: string; fetchImpl?: typeof fetch; timeoutMs?: number }) {
+/** Why a Gemini call gave no usable text. `code` is safe to log and to show to staff. */
+export class GeminiError extends Error {
+  constructor(readonly code: string, readonly retryable: boolean) {
+    super(code);
+  }
+}
+
+// Words stronger than "Loved it". A guest may use them; the AI may not put them in a guest's mouth.
+const GUSH =
+  /\b(amazing|fantastic|incredible|unbelievable|outstanding|exceptional|phenomenal|spectacular|perfect(?:ly|ion)?|awesome|stunning|mind[- ]?blowing|flawless|to die for|best ever|the best|bl(?:e|o)wn? (?:me|us) away|out of this world|couldn['’]t (?:believe|have asked)|totally|absolutely|insanely|terrible|horrible|awful|disgusting|worst)\b/gi;
+
+/** Strong words in a draft that the guest didn't use in their own note or dish names. */
+export function strongWords(draft: string, input: DraftInput): string[] {
+  const own = [input.note ?? "", ...input.dishes].join(" ").toLowerCase();
+  return [...new Set((draft.match(GUSH) ?? []).map((w) => w.toLowerCase()))].filter((w) => !own.includes(w));
+}
+
+type GeminiOpts = { apiKey: string; model: string; fetchImpl?: typeof fetch; timeoutMs?: number; avoid?: string[] };
+
+export async function generateWithGemini(input: DraftInput, opts: GeminiOpts) {
   const { system, user } = buildPrompt(input);
+  const avoid = opts.avoid?.length ? ` Do not use these words, they are too strong: ${opts.avoid.join(", ")}.` : "";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
-  const res = await (opts.fetchImpl ?? fetch)(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": opts.apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { maxOutputTokens: 300, thinkingConfig: { thinkingLevel: "minimal" } },
-    }),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 8000),
-  });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  let json: { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  try {
+    const res = await (opts.fetchImpl ?? fetch)(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": opts.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user + avoid }] }],
+        generationConfig: { maxOutputTokens: 300, thinkingConfig: { thinkingLevel: "minimal" } },
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 7000),
+    });
+    // 429 (too many requests) and 5xx (Google busy) usually clear by themselves; other 4xx never do.
+    if (!res.ok) throw new GeminiError(`gemini-${res.status}`, res.status === 429 || res.status >= 500);
+    json = await res.json();
+  } catch (e) {
+    if (e instanceof GeminiError) throw e;
+    throw new GeminiError((e as Error).name === "TimeoutError" ? "gemini-timeout" : "gemini-network", true);
+  }
   const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-  if (!text) throw new Error("Gemini returned no text");
+  if (!text) throw new GeminiError("gemini-empty", true);
   return text.replace(/^["']|["']$/g, "").slice(0, 1200);
+}
+
+/**
+ * Up to three tries within `budgetMs`, so one busy moment at Google doesn't cost the guest their AI draft.
+ * A draft with words stronger than the guest's choices is rewritten; if time or tries run out,
+ * the mildest draft so far is used.
+ */
+export async function draftWithRetry(
+  input: DraftInput,
+  opts: GeminiOpts & { budgetMs?: number; pauseMs?: number },
+): Promise<string> {
+  const deadline = Date.now() + (opts.budgetMs ?? 11_000);
+  let best: { text: string; strong: string[] } | null = null;
+  let failure: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const left = deadline - Date.now();
+    if (attempt > 0 && left < 1500) break;
+    try {
+      const text = await generateWithGemini(input, { ...opts, avoid: best?.strong, timeoutMs: Math.min(opts.timeoutMs ?? 7000, left) });
+      const strong = strongWords(text, input);
+      if (strong.length === 0) return text;
+      if (!best || strong.length < best.strong.length) best = { text, strong };
+    } catch (e) {
+      failure = e;
+      if (!(e instanceof GeminiError) || !e.retryable) break;
+      console.warn(`Gemini try ${attempt + 1} failed: ${e.code}`);
+      await new Promise((r) => setTimeout(r, (opts.pauseMs ?? 400) * (attempt + 1)));
+    }
+  }
+  if (best) return best.text;
+  throw failure;
 }
 
 // ---------- Local fallback composer ----------
@@ -234,16 +293,25 @@ export function composeLocal(full: DraftInput, rand = Math.random): string {
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
-export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<boolean> } = {}): Promise<{ draft: string; source: "ai" | "local" }> {
+export type DraftResult = {
+  draft: string;
+  source: "ai" | "local";
+  /** Only with source "local": no-key, limit, limit-unavailable or gemini-*. */
+  fallback?: string;
+};
+
+export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<Allowance> } = {}): Promise<DraftResult> {
+  const local = (fallback: string): DraftResult => ({ draft: composeLocal(input), source: "local", fallback });
   const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return local("no-key");
   // The rate limit is only checked (and counted) when a Gemini call would actually happen.
-  if (apiKey && (!opts.allowAi || (await opts.allowAi()))) {
-    try {
-      const draft = await generateWithGemini(input, { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" });
-      return { draft, source: "ai" };
-    } catch (e) {
-      console.warn("Gemini draft failed, using local composer:", (e as Error).message);
-    }
+  const allowance = opts.allowAi ? await opts.allowAi() : "ok";
+  if (allowance !== "ok") return local(allowance);
+  try {
+    return { draft: await draftWithRetry(input, { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" }), source: "ai" };
+  } catch (e) {
+    const code = e instanceof GeminiError ? e.code : "gemini-error";
+    console.warn("Gemini draft failed, using local composer:", code);
+    return local(code);
   }
-  return { draft: composeLocal(input), source: "local" };
 }
