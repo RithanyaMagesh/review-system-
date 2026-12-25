@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkPassword, createSession, isValidSession } from "@/lib/session";
 
 describe("session cookies", () => {
@@ -11,6 +11,17 @@ describe("session cookies", () => {
     const forged = Buffer.from(JSON.stringify({ exp: 9e9 })).toString("base64url");
     expect(isValidSession(`${forged}.${sig}`, "secret")).toBe(false);
     expect(isValidSession(undefined, "secret")).toBe(false);
+  });
+  it("signs everyone out when the password changes, and never throws when not set up", () => {
+    vi.stubEnv("SESSION_SECRET", "s");
+    vi.stubEnv("DASHBOARD_PASSWORD", "old");
+    const s = createSession();
+    expect(isValidSession(s)).toBe(true);
+    vi.stubEnv("DASHBOARD_PASSWORD", "new");
+    expect(isValidSession(s)).toBe(false);
+    vi.stubEnv("SESSION_SECRET", "");
+    expect(isValidSession(s)).toBe(false);
+    vi.unstubAllEnvs();
   });
   it("checks the team password and refuses when none is configured", () => {
     expect(checkPassword("team-pass", "team-pass")).toBe(true);

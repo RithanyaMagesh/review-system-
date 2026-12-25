@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
+import { seeOther } from "@/lib/request";
 import { SESSION_COOKIE } from "@/lib/session";
 
-export async function POST(req: Request) {
-  const res = NextResponse.redirect(new URL("/dashboard/login", req.url), 303);
+export async function POST() {
+  const res = seeOther("/dashboard/login");
   res.cookies.delete(SESSION_COOKIE);
   return res;
 }

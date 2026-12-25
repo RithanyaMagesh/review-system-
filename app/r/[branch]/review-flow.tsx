@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { pickVisitId } from "@/lib/visit";
-import { FEELINGS, GUEST_FEELING_ORDER, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
+import { newUuid, pickVisitId } from "@/lib/visit";
+import { FEELINGS, GUEST_FEELING_ORDER, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, uniqueDishes, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Props = { restaurantName: string; googleUrl: string; tableLabel: string | null };
 type Step = "choose" | "edit" | "copied";
 
 const MAIN_TOPICS: TopicKey[] = ["food", "service", "ambience"];
 const MORE_TOPICS: TopicKey[] = ["value", "cleanliness", "speed"];
+
+const DRAFT_FAILED = "We couldn't write that just now. Check your connection and try again.";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -39,17 +41,16 @@ async function copyText(text: string): Promise<boolean> {
 // would otherwise count as a second scan. A refresh is covered too.
 const VISIT_KEY = "qr_visit";
 function getVisitId(table: string | null): string {
-  let store: Storage = sessionStorage;
-  try {
-    localStorage.setItem("qr_probe", "1");
-    localStorage.removeItem("qr_probe");
-    store = localStorage;
-  } catch {}
-  const { id, save } = pickVisitId(store.getItem(VISIT_KEY), table, Date.now(), () => crypto.randomUUID());
-  try {
-    store.setItem(VISIT_KEY, save);
-  } catch {}
-  return id;
+  // With cookies blocked, even touching localStorage throws, so every use sits in the try.
+  for (const open of [() => localStorage, () => sessionStorage]) {
+    try {
+      const store = open();
+      const { id, save } = pickVisitId(store.getItem(VISIT_KEY), table, Date.now(), newUuid);
+      store.setItem(VISIT_KEY, save);
+      return id;
+    } catch {}
+  }
+  return newUuid();
 }
 
 function logEvent(body: Record<string, unknown>) {
@@ -84,6 +85,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
     setVisitId(id);
     logEvent({ event: "scan", visit_id: id, table_label: tableLabel });
     const h = new Date().getHours();
+    if (h < 4) return; // after midnight it was still dinner
     if (h < 11) setMeal("How was breakfast today?");
     else if (h < 16) setMeal("How was lunch today?");
   }, [tableLabel]);
@@ -119,12 +121,23 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
 
   const addDish = () => {
     const d = dishInput.trim();
-    if (d && dishes.length < 4 && !dishes.includes(d)) setDishes([...dishes, d]);
+    if (d && dishes.length < 4) setDishes(uniqueDishes([...dishes, d]));
     setDishInput("");
     setAddingDish(false);
   };
 
+  // Bumped when the guest moves on, so a slow draft can't land on top of what they are typing.
+  const request = useRef(0);
+  const goTo = (next: Step) => {
+    request.current++;
+    setLoading(false);
+    setError(null);
+    setCopyFailed(false);
+    setStep(next);
+  };
+
   async function writeDraft() {
+    const mine = ++request.current;
     setLoading(true);
     setError(null);
     try {
@@ -133,21 +146,28 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ visit_id: visitId, table_label: tableLabel, ratings, dishes, occasion, note }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Something went wrong. Please try again.");
+      const json = await res.json().catch(() => null);
+      if (mine !== request.current) return;
+      if (!res.ok || !json?.draft) {
+        setError(json?.error ?? DRAFT_FAILED);
+        return;
+      }
       setDraft(json.draft);
       setSource(json.source);
       setStep("edit");
       window.scrollTo({ top: 0 });
-    } catch (e) {
-      setError((e as Error).message);
+      setCopyFailed(false);
+    } catch {
+      if (mine === request.current) setError(DRAFT_FAILED);
     } finally {
-      setLoading(false);
+      if (mine === request.current) setLoading(false);
     }
   }
 
-  async function copyAndGo() {
-    const ok = draft.trim() ? await copyText(draft) : true;
+  const hasDraft = draft.trim().length > 0;
+  const leaving = useRef<ReturnType<typeof setTimeout> | true | null>(null);
+
+  function logRedirect() {
     if (visitId) {
       logEvent({
         event: "redirect",
@@ -161,16 +181,29 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
         draft_char_count: draft.length,
       });
     }
-    if (!ok) {
+  }
+
+  async function copyAndGo() {
+    if (leaving.current) return; // a double tap is one guest, not two
+    leaving.current = true;
+    if (hasDraft && !(await copyText(draft))) {
+      leaving.current = null;
       setCopyFailed(true);
       return;
     }
-    setStep("copied");
+    logRedirect();
+    goTo("copied");
     window.scrollTo({ top: 0 });
     // A short pause so the guest sees that their review was copied.
-    setTimeout(() => {
+    leaving.current = setTimeout(() => {
       window.location.href = googleUrl;
     }, 1200);
+  }
+
+  function backToReview() {
+    if (typeof leaving.current !== "boolean" && leaving.current) clearTimeout(leaving.current);
+    leaving.current = null;
+    goTo("edit");
   }
 
   const hasChoice = Object.keys(ratings).length > 0 || dishes.length > 0 || note.trim().length > 0;
@@ -203,12 +236,15 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2.5 6.2l2.3 2.3 4.7-5" /></svg>
           </span>
           <div>
-            <p className="g-toast-t">Your review is copied</p>
-            <p className="g-toast-s">On Google, pick your stars, then long-press the box and choose Paste.</p>
+            <p className="g-toast-t">{hasDraft ? "Your review is copied" : "Taking you to Google"}</p>
+            <p className="g-toast-s">{hasDraft ? "On Google, pick your stars, then long-press the box and choose Paste." : "Pick your stars and write your review there."}</p>
           </div>
         </div>
         <p className="g-foot">
           Google didn&apos;t open? <a href={googleUrl}>Open the review page</a>
+        </p>
+        <p className="g-foot">
+          <button type="button" className="g-link light" onClick={backToReview}>Go back to my review</button>
         </p>
       </div>
     );
@@ -224,6 +260,11 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
             <div className="g-inner">
               <h1>{meal}</h1>
               <p className="g-lede">Tap what you remember. We&apos;ll turn it into a review you can change before posting.</p>
+              {source !== "manual" && hasDraft && (
+                <button type="button" className="g-more keep" onClick={() => goTo("edit")}>
+                  Back to the review I was editing
+                </button>
+              )}
               <hr />
 
               {MAIN_TOPICS.map(topicRow)}
@@ -310,9 +351,9 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
                   type="button"
                   className="g-alt"
                   onClick={() => {
+                    if (source !== "manual") setDraft("");
                     setSource("manual");
-                    setDraft("");
-                    setStep("edit");
+                    goTo("edit");
                   }}
                 >
                   I&apos;ll write my own
@@ -353,10 +394,12 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
                 ) : (
                   <span />
                 )}
-                <button type="button" className="g-link soft" onClick={() => setStep("choose")}>
+                <button type="button" className="g-link soft" onClick={() => goTo("choose")}>
                   Go back to my choices
                 </button>
               </div>
+
+              {error && <p className="g-error" role="alert">{error}</p>}
 
               <div className="g-field">
                 <label htmlFor="name">
@@ -368,15 +411,17 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
               {copyFailed ? (
                 <div className="g-note">
                   Your browser blocked copying. Press and hold your review above, choose Copy, then open Google.
-                  <a className="g-btn block" href={googleUrl}>
+                  <a className="g-btn block" href={googleUrl} onClick={logRedirect}>
                     Open Google
                   </a>
                 </div>
               ) : (
                 <>
-                  <p className="g-note">Next, Google opens with your review copied. Pick your stars, paste, and tap Post.</p>
+                  <p className="g-note">
+                    {hasDraft ? "Next, Google opens with your review copied. Pick your stars, paste, and tap Post." : "Nothing written yet. You can also write your review on Google."}
+                  </p>
                   <button type="button" className="g-btn block" onClick={copyAndGo}>
-                    Copy and open Google
+                    {hasDraft ? "Copy and open Google" : "Open Google"}
                   </button>
                 </>
               )}

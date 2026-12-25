@@ -1,11 +1,15 @@
 // Pure shaping helpers for the dashboard (unit-tested).
-import { FEELINGS, TOPICS, type Feeling, type TopicKey } from "./review-topics";
+import { TOPICS, isFeeling, isTopic, type Feeling, type TopicKey } from "./review-topics";
 
 export const RANGES = { "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days" } as const;
 export type RangeKey = keyof typeof RANGES;
-export const parseRange = (v: unknown): RangeKey => (typeof v === "string" && v in RANGES ? (v as RangeKey) : "30");
+export const parseRange = (v: unknown): RangeKey => (typeof v === "string" && Object.hasOwn(RANGES, v) ? (v as RangeKey) : "30");
 
-export const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
+/** Capped at 100: a guest who scans before midnight and sends after it can make n larger than d. */
+export const pct = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n / d) * 100)) : 0);
+
+/** Time zone for days and times on the dashboard. An empty env var counts as unset. */
+export const displayTz = () => process.env.TZ_DISPLAY?.trim() || "Asia/Kolkata";
 
 export type TopicTrend = { topic: TopicKey; label: string; total: number; counts: Record<Feeling, number> };
 
@@ -13,10 +17,10 @@ export type TopicTrend = { topic: TopicKey; label: string; total: number; counts
 export function buildTrends(rows: { topic: string; feeling: string; n: number }[]): TopicTrend[] {
   const map = new Map<TopicKey, TopicTrend>();
   for (const r of rows) {
-    if (!(r.topic in TOPICS) || !(r.feeling in FEELINGS)) continue;
-    const k = r.topic as TopicKey;
+    if (!isTopic(r.topic) || !isFeeling(r.feeling)) continue;
+    const k = r.topic;
     const t = map.get(k) ?? { topic: k, label: TOPICS[k], total: 0, counts: { loved: 0, okay: 0, improve: 0 } };
-    t.counts[r.feeling as Feeling] += r.n;
+    t.counts[r.feeling] += r.n;
     t.total += r.n;
     map.set(k, t);
   }
@@ -35,4 +39,4 @@ export function fillDays(rows: { day: string; scans: number; redirects: number }
   return out;
 }
 
-export const titleCase = (s: string) => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+export const titleCase = (s: string) => s.replace(/(?<![\p{L}\p{M}\p{N}'’])\p{L}/gu, (c) => c.toUpperCase());

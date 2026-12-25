@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TABLES, parseTables, tableLink } from "@/lib/tables";
+import { MAX_TABLES, parseTables, tableFromQuery, tableLink } from "@/lib/tables";
 
 describe("parseTables", () => {
   it("expands ranges and keeps names", () => {
@@ -19,5 +19,17 @@ describe("parseTables", () => {
 describe("tableLink", () => {
   it("builds the guest link", () => {
     expect(tableLink("https://x.vercel.app/", "F1")).toBe("https://x.vercel.app/r/main?table=F1");
+  });
+  it("adds https when the address was saved without it", () => {
+    expect(tableLink("x.vercel.app", "1")).toBe("https://x.vercel.app/r/main?table=1");
+  });
+});
+
+describe("tableFromQuery", () => {
+  it("cleans the label and is null when nothing usable is left", () => {
+    expect(tableFromQuery("4")).toBe("Table 4");
+    expect(tableFromQuery(["4", "5"])).toBe("Table 4");
+    expect(tableFromQuery("!!!")).toBeNull();
+    expect(tableFromQuery(undefined)).toBeNull();
   });
 });

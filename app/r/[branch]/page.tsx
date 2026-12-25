@@ -1,4 +1,5 @@
 import { getPlaceId, writeReviewUrl } from "@/lib/place";
+import { tableFromQuery } from "@/lib/tables";
 import { ReviewFlow } from "./review-flow";
 import "./guest.css";
 
@@ -9,12 +10,12 @@ export default async function QrLanding({
   searchParams,
 }: {
   params: Promise<{ branch: string }>;
-  searchParams: Promise<{ table?: string }>;
+  searchParams: Promise<{ table?: string | string[] }>;
 }) {
   const { table } = await searchParams;
   const placeId = getPlaceId();
-  const tableLabel = table ? `Table ${String(table).replace(/[^\w -]/g, "").slice(0, 10)}` : null;
-  const name = process.env.RESTAURANT_NAME ?? "us";
+  const tableLabel = tableFromQuery(table);
+  const name = process.env.RESTAURANT_NAME || "us";
 
   if (!placeId) {
     return (

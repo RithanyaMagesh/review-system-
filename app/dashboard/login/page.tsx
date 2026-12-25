@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const name = process.env.RESTAURANT_NAME ?? "Our restaurant";
+  const name = process.env.RESTAURANT_NAME || "Our restaurant";
   return (
     <div className="si-page">
       <section className="si-panel pattern gold">
@@ -28,7 +28,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
               Sign-in isn&apos;t set up yet. Add DASHBOARD_PASSWORD and SESSION_SECRET to .env.local (or Vercel), then restart the app.
             </p>
           )}
-          {error && error !== "setup" && <p className="si-error" role="alert">That password didn&apos;t work. Try again.</p>}
+          {error === "wait" && <p className="si-error" role="alert">Too many wrong passwords. Wait 15 minutes, then try again.</p>}
+          {error && error !== "setup" && error !== "wait" && <p className="si-error" role="alert">That password didn&apos;t work. Try again.</p>}
           <button className="si-go" type="submit">Sign in</button>
           <p className="si-help">Forgot the password? Ask the owner for it.</p>
         </form>

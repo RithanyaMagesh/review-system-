@@ -1,9 +1,10 @@
 import type { getRecentRedirects } from "@/lib/dashboard-data";
+import { displayTz } from "@/lib/dashboard-logic";
 import { FEELINGS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Row = Awaited<ReturnType<typeof getRecentRedirects>>[number];
 
-const tz = process.env.TZ_DISPLAY ?? "Asia/Kolkata";
+const tz = displayTz();
 const timeFmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: tz });
 
 /** Guests sent to Google: a table on wide screens, one stacked entry per guest on phones. */

@@ -1,9 +1,20 @@
-import { describe, expect, it } from "vitest";
-import { VISIT_TTL_MS, pickVisitId } from "@/lib/visit";
+import { describe, expect, it, vi } from "vitest";
+import { VISIT_TTL_MS, newUuid, pickVisitId } from "@/lib/visit";
 
+const globalCrypto = crypto;
 const t0 = 1_766_400_000_000;
 let n = 0;
 const newId = () => `id-${++n}`;
+
+describe("newUuid", () => {
+  it("works on phones without crypto.randomUUID", () => {
+    vi.stubGlobal("crypto", { getRandomValues: (a: Uint8Array) => globalCrypto.getRandomValues(a) });
+    const a = newUuid();
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(newUuid()).not.toBe(a);
+    vi.unstubAllGlobals();
+  });
+});
 
 describe("pickVisitId", () => {
   it("starts a visit when nothing is saved", () => {

@@ -21,14 +21,14 @@ async function baseUrl() {
 export default async function TablesPage({ searchParams }: { searchParams: Promise<{ tables?: string }> }) {
   await requireTeam();
   const { tables: asked } = await searchParams;
-  const spec = asked ?? process.env.TABLES ?? "1-12";
+  const spec = asked ?? (process.env.TABLES?.trim() || "1-12");
   const labels = parseTables(spec);
   const base = await baseUrl();
-  const name = process.env.RESTAURANT_NAME ?? "Our restaurant";
+  const name = process.env.RESTAURANT_NAME || "Our restaurant";
   const usingFallbackBase = !process.env.PUBLIC_BASE_URL;
 
   const [stats, codes] = await Promise.all([
-    getTables(30),
+    getTables(30, 1000),
     Promise.all(
       labels.map(async (label) => {
         const url = tableLink(base, label);
