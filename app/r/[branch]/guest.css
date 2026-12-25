@@ -64,3 +64,28 @@ body:has(.g-screen) { background: var(--maroon); }
 .g-plain h1 { font-family: var(--display); color: #f6ead2; font-size: 30px; margin: 40px 0 8px; }
 .g-plain p { color: var(--gold2); }
 
+
+/* ---------- Phones: use the full width, keep every tap target 44px, keep the main button in reach ---------- */
+@media (max-width: 520px) {
+  .g-screen { padding: 0 8px 20px; }
+  .g-top { padding: 12px 8px; }
+  .g-top img { width: 44px; height: 44px; }
+  .g-inner { padding: 20px 16px 16px; }
+  .g-inner h1 { font-size: 28px; }
+  .g-lede { margin-top: 4px; }
+  .g-inner hr { margin: 14px 0; }
+  .g-l { margin-bottom: 6px; }
+  .g-opts button { white-space: nowrap; font-size: clamp(12px, 3.6vw, 14px); padding: 8px 0; }
+  .g-opts button:first-child { flex-grow: 1.2; }
+  .g-tags button, .g-dish input { min-height: 44px; }
+  .g-tags button { padding: 8px 12px; }
+  .g-who { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .g-who button { padding: 8px 0; }
+  .g-more, .g-link, .g-alt { min-height: 44px; }
+  .g-more { margin-bottom: 8px; }
+  .g-row { margin-top: 4px; }
+  .g-field { margin-top: 8px; }
+  .g-field label { margin-bottom: 6px; }
+  .g-ta textarea { min-height: 180px; }
+  .g-actions { position: sticky; bottom: 0; margin: 12px -8px -8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); background: var(--menu); border-top: 1px solid var(--rule); }
+}

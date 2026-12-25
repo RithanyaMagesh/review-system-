@@ -83,6 +83,7 @@
 .d-ledger td.t { white-space: nowrap; color: var(--soft); width: 150px; padding-right: 12px; }
 .d-tap { display: inline-block; margin-right: 16px; }
 .d-signout { margin-top: 12px; }
+.d-short { display: none; }
 @media (max-width: 1100px) {
   .d-kpis { grid-template-columns: 1fr 1fr 1fr; }
   .d-kpi-note { grid-column: 1 / -1; border-top: 1px solid var(--rule); }
@@ -168,3 +169,48 @@
 .d-ledger td, .d-ledger th { padding-right: 16px; }
 .d-kpis.three { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 760px) { .d-kpis.three { grid-template-columns: 1fr; } }
+
+/* ---------- Dashboard on phones ---------- */
+@media screen and (max-width: 760px) {
+  /* Short header: brand, one row of links, one button. */
+  .d-side-in { padding: 12px 16px; }
+  .d-brand { margin-bottom: 8px; }
+  .d-brand img { width: 40px; height: 40px; }
+  .d-long { display: none; }
+  .d-short { display: inline; }
+  .d-nav { justify-content: space-between; margin: 0 -8px; }
+  .d-nav a, .d-nav button { display: flex; align-items: center; min-height: 44px; padding: 8px; white-space: nowrap; }
+  .d-side-foot { margin-top: 8px; border-top: 0; padding-top: 0; }
+  .d-side-foot p, .d-ext { display: none; }
+  .d-gbtn { text-align: center; }
+
+  .d-top h1 { font-size: 32px; }
+  .d-range { width: 100%; }
+  .d-range a { flex: 1; padding: 12px 8px; text-align: center; }
+  .d-btn { min-height: 44px; }
+
+  .d-kpis, .d-kpis.three { grid-template-columns: 1fr 1fr; }
+  .d-kpi { padding: 12px 16px; border-top: 0; }
+  .d-kpi:nth-child(2) { border-left: 1px solid var(--rule); }
+  .d-kpi.hero { grid-column: 1 / -1; }
+  .d-kpi strong { font-size: 38px; }
+  .d-kpi-note { padding: 12px 16px; }
+  .d-card { padding: 16px; }
+
+  .d-tables-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .d-tables-form label { grid-column: 1 / -1; }
+  .d-tables-form input { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; }
+  .d-warn { overflow-wrap: anywhere; }
+
+  /* Each guest becomes a stacked entry: date and table, then name, then every choice. */
+  .d-ledger .d-tbl, .d-ledger tbody { display: block; }
+  .d-ledger thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .d-ledger tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .d-ledger tr:last-child { border-bottom: 0; }
+  .d-ledger td { padding: 0; border-bottom: 0; }
+  .d-ledger td.tb { font-weight: 500; }
+  .d-ledger td.nm, .d-ledger td.tp { grid-column: 1 / -1; }
+  .d-ledger td.nm.none { display: none; }
+  .d-ledger td.tp { line-height: 1.5; overflow-wrap: anywhere; }
+  .d-ledger .d-tap { display: block; margin: 0; }
+}

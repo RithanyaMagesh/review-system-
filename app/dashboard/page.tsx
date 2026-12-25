@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { GuestLedger } from "@/components/guest-ledger";
 import { requireTeam } from "@/lib/auth";
 import { getDaily, getRecentRedirects, getSummary, getTables, getTrends } from "@/lib/dashboard-data";
 import { parseRange, pct, RANGES, titleCase } from "@/lib/dashboard-logic";
@@ -11,7 +12,6 @@ export const dynamic = "force-dynamic";
 // so the last step is always called "Sent to Google", never "reviews".
 
 const tz = process.env.TZ_DISPLAY ?? "Asia/Kolkata";
-const timeFmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: tz });
 const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
@@ -123,33 +123,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </section>
         </div>
 
-        <section className="d-ledger">
-          <div className="d-ch">
-            <h2>Recently sent to Google</h2>
-            <p className="d-muted">Names only when the guest typed one</p>
-          </div>
-          {recent.length === 0 ? <p className="d-muted">No guests yet.</p> : (
-            <table className="d-tbl">
-              <thead><tr><th>When</th><th>Table</th><th>Name</th><th>What they tapped</th></tr></thead>
-              <tbody>
-                {recent.map((r, i) => {
-                  const taps = [
-                    ...Object.entries(r.ratings).map(([k, v]) => `${TOPICS[k as TopicKey] ?? k}: ${FEELINGS[v as keyof typeof FEELINGS] ?? v}`),
-                    r.dishes.join(", "),
-                  ].filter(Boolean);
-                  return (
-                    <tr key={i}>
-                      <td className="t">{timeFmt.format(r.created_at)}</td>
-                      <td>{r.table_label ?? "No table"}</td>
-                      <td className={r.optional_name ? undefined : "d-muted"}>{r.optional_name ?? "Not given"}</td>
-                      <td>{taps.length ? taps.map((x) => <span key={x} className="d-tap">{x}</span>) : "Wrote their own review"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </section>
+        <GuestLedger title="Recently sent to Google" rows={recent} />
     </DashboardShell>
   );
 }

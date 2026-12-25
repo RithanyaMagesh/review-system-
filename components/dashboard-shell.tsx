@@ -3,9 +3,9 @@ import Link from "next/link";
 import { manageReviewsUrl } from "@/lib/place";
 
 const PAGES = [
-  { key: "overview", href: "/dashboard", label: "Overview" },
-  { key: "tables", href: "/dashboard/tables", label: "Tables and QR codes" },
-  { key: "guests", href: "/dashboard/guests", label: "What guests say" },
+  { key: "overview", href: "/dashboard", label: "Overview", short: "Overview" },
+  { key: "tables", href: "/dashboard/tables", label: "Tables and QR codes", short: "Tables" },
+  { key: "guests", href: "/dashboard/guests", label: "What guests say", short: "Guests" },
 ] as const;
 
 export type PageKey = (typeof PAGES)[number]["key"];
@@ -28,7 +28,8 @@ export function DashboardShell({ active, children }: { active: PageKey; children
         <nav className="d-nav" aria-label="Dashboard">
           {PAGES.map((p) => (
             <Link key={p.key} href={p.href} className={p.key === active ? "on" : undefined} aria-current={p.key === active ? "page" : undefined}>
-              {p.label}
+              <span className="d-long">{p.label}</span>
+              <span className="d-short">{p.short}</span>
             </Link>
           ))}
           <form method="post" action="/api/dashboard/logout">

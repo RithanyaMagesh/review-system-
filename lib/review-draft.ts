@@ -1,6 +1,7 @@
 // Turns a diner's chip choices into a full, editable first-person review draft.
 // Uses Gemini over raw REST when GEMINI_API_KEY is set, otherwise (or on any
-// error) a local composer with many phrasings so drafts never repeat verbatim.
+// error) a local composer. Both write about a few of the chosen topics, not all of
+// them, so reviews from different guests don't read like the same list.
 
 import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "./review-topics";
 export { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey };
@@ -33,6 +34,27 @@ export function parseDraftInput(body: unknown): DraftInput | null {
   return { ratings, dishes, occasion, note: note || undefined };
 }
 
+// ---------- What to write about ----------
+
+const pickWith = (rand: () => number) => <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
+const shuffleWith = (rand: () => number) => <T,>(a: readonly T[]) => a.map((v) => [rand(), v] as const).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
+
+/**
+ * Chooses the two or three topics a draft talks about.
+ * Every "Could be better" always stays, and so does one "It was okay" when there is one,
+ * so leaving topics out never makes a review sound happier than the guest was.
+ * Food stays when a dish was named, because the dish line depends on it.
+ */
+export function focusTopics(input: DraftInput, rand = Math.random): { ratings: DraftInput["ratings"]; leftOut: number } {
+  const all = shuffleWith(rand)(Object.entries(input.ratings) as [TopicKey, Feeling][]);
+  const firstOkay = all.find(([, f]) => f === "okay");
+  const must = all.filter((e) => e[1] === "improve" || e === firstOkay || (e[0] === "food" && input.dishes.length > 0));
+  const rest = all.filter((e) => !must.includes(e));
+  const target = rand() < 0.5 ? 2 : 3;
+  const kept = shuffleWith(rand)([...must, ...rest.slice(0, Math.max(0, target - must.length))]);
+  return { ratings: Object.fromEntries(kept), leftOut: all.length - kept.length };
+}
+
 // ---------- Prompt for the hosted model ----------
 
 // Each opening is only offered when the guest gave that fact; otherwise the model
@@ -41,12 +63,22 @@ const OPENINGS: { text: string; needs?: (i: DraftInput) => boolean }[] = [
   { text: "Open with the dish they ate.", needs: (i) => i.dishes.length > 0 },
   { text: "Open with who they came with.", needs: (i) => !!i.occasion },
   { text: "Open with the service.", needs: (i) => !!i.ratings.service },
-  { text: "Open with their overall impression in a few plain words." },
+  { text: "Open with the visit itself in a few plain words." },
   { text: "Open with what stood out most, good or bad." },
+  { text: "Open mid-thought, the way people do in a quick message, without starting on 'I'." },
 ];
-const LENGTHS = ["2 sentences", "3 sentences", "3 to 4 short sentences"];
+const LENGTHS = ["1 or 2 sentences", "2 sentences", "3 short sentences", "3 sentences of uneven length"];
+const VOICES = [
+  "Sound like a quick text to a friend.",
+  "Sound brief and matter-of-fact, no filler.",
+  "Sound relaxed and chatty, with contractions.",
+  "Sound warm but understated.",
+  "Sound like someone who rarely writes reviews: simple words, plain sentences.",
+];
 
-export function buildPrompt(input: DraftInput, rand = Math.random) {
+export function buildPrompt(full: DraftInput, rand = Math.random) {
+  const { ratings, leftOut } = focusTopics(full, rand);
+  const input = { ...full, ratings };
   const lines: string[] = [];
   for (const [k, v] of Object.entries(input.ratings)) lines.push(`- ${TOPICS[k as TopicKey]}: ${FEELINGS[v as Feeling]}`);
   if (input.dishes.length) lines.push(`- Dishes they ordered: ${input.dishes.join(", ")}`);
@@ -59,13 +91,17 @@ export function buildPrompt(input: DraftInput, rand = Math.random) {
     "Use ONLY the facts provided. Never invent dishes, staff names, prices, wait times or details.",
     "If a fact is not in the list, leave it out entirely: do not mention who they came with, the occasion, specific dishes or topics they did not rate.",
     "Reflect every feeling honestly: if something 'Could be better', say so plainly and politely. Do not make it more positive than given.",
+    "The feelings are button labels, not wording to copy: say each one in your own words, and never write a list of topics.",
+    "Avoid stock review phrases such as 'everything about this place', 'the whole experience', 'overall', 'highly recommend' and 'I ordered the ... and loved it'.",
     "No star ratings, hashtags, emojis, headings, quotation marks or marketing language. Do not mention AI or that this was assisted.",
     "Return only the review text.",
   ].join(" ");
 
-  const pick = <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
+  const pick = pickWith(rand);
   const openings = OPENINGS.filter((o) => !o.needs || o.needs(input)).map((o) => o.text);
-  const user = `What the guest told us:\n${lines.join("\n")}\n\nWrite ${pick(LENGTHS)}. ${pick(openings)} Mention nothing that is not listed above.`;
+  const user = `What the guest told us:\n${lines.join("\n")}\n\nWrite ${pick(LENGTHS)}. ${pick(VOICES)} ${pick(openings)} Mention nothing that is not listed above.${
+    leftOut > 0 ? " They rated other things too, so do not claim that everything was good or bad." : ""
+  }`;
   return { system, user };
 }
 
@@ -91,76 +127,107 @@ export async function generateWithGemini(input: DraftInput, opts: { apiKey: stri
 
 // ---------- Local fallback composer ----------
 
+// Clauses start in lower case and say only what the button said: no invented noise,
+// queues or prices, because the guest never told us why.
 const PHRASES: Record<TopicKey, Record<Feeling, string[]>> = {
   food: {
-    loved: ["The food was really good", "Everything we ordered tasted great", "Loved the food here", "The flavours were spot on"],
-    okay: ["The food was decent", "Food was fine overall", "The food was alright, nothing special"],
-    improve: ["The food could have been better", "The food didn't quite hit the mark for me", "I expected a bit more from the food"],
+    loved: ["the food was really good", "I loved the food", "the food was delicious", "the food is what I'd come back for", "really happy with the food"],
+    okay: ["the food was decent", "the food was fine", "the food was alright, nothing special", "I'd call the food okay"],
+    improve: ["the food could have been better", "the food didn't quite do it for me", "I expected a bit more from the food", "the food needs some work"],
   },
   service: {
-    loved: ["the staff were friendly and attentive", "service was warm and quick to help", "the team looked after us really well"],
-    okay: ["service was okay", "the staff were fine", "service was reasonable"],
-    improve: ["service felt a bit slow and could be more attentive", "we had to wait a while to get the staff's attention", "service needs some work"],
+    loved: ["the service was great", "the staff were lovely", "the team looked after us really well", "I can't fault the service", "really good service"],
+    okay: ["the service was okay", "the service was fine", "the service was decent enough", "no strong feelings about the service"],
+    improve: ["the service could have been better", "the service needs some work", "the service let it down a bit", "I expected better service"],
   },
   ambience: {
-    loved: ["the place has a lovely vibe", "the ambience was comfortable and pleasant", "it's a nice spot to sit and relax"],
-    okay: ["the ambience was okay", "the setting was fine", "the place was comfortable enough"],
-    improve: ["it was quite noisy inside", "the ambience could be more comfortable", "the seating area could be improved"],
+    loved: ["the place has a lovely feel", "I loved the ambience", "it's a really nice place to sit", "the setting was lovely", "great atmosphere"],
+    okay: ["the ambience was okay", "the setting was fine", "the place itself was alright", "the atmosphere was decent"],
+    improve: ["the ambience could be better", "the place itself could use some work", "the atmosphere didn't quite work for me", "I'd have liked a nicer atmosphere"],
   },
   value: {
-    loved: ["good value for what you get", "prices felt fair for the portions", "worth the money"],
-    okay: ["prices were about what you'd expect", "value was fair", "pricing was okay"],
-    improve: ["it felt a little pricey for the portions", "value for money could be better", "a bit expensive for what we got"],
+    loved: ["it's great value", "it was well worth the money", "the prices felt fair", "good value too", "I was happy with what I paid"],
+    okay: ["the prices were about what you'd expect", "the value was fair", "the pricing was okay", "it was okay for the price"],
+    improve: ["the value for money could be better", "it felt a bit pricey", "I expected more for the price", "it was a little expensive for what it was"],
   },
   cleanliness: {
-    loved: ["everything was clean and tidy", "the place was spotless", "tables and cutlery were very clean"],
-    okay: ["it was clean enough", "cleanliness was fine", "the place was reasonably clean"],
-    improve: ["the tables could have been cleaner", "cleanliness needs more attention", "it wasn't as clean as I'd like"],
+    loved: ["everything was spotless", "everything was clean and tidy", "it was really clean", "they keep the place very clean"],
+    okay: ["it was clean enough", "the cleanliness was fine", "the place was reasonably clean"],
+    improve: ["the place could have been cleaner", "the cleanliness needs more attention", "it wasn't as clean as I'd like"],
   },
   speed: {
-    loved: ["our order came out fast", "we didn't have to wait long at all", "food arrived quickly"],
-    okay: ["the wait was reasonable", "food took a normal amount of time", "the wait time was fine"],
-    improve: ["the wait for food was long", "it took quite a while for our order to arrive", "the food took longer than expected"],
+    loved: ["the food came out fast", "the food was nice and quick", "we didn't wait long at all", "the food arrived quickly"],
+    okay: ["the wait was reasonable", "the food took a normal amount of time", "the wait was fine"],
+    improve: ["the wait was longer than I'd like", "the food took a while to arrive", "the food could have been quicker", "the food was on the slow side"],
   },
 };
 
 const DISH_LINES = {
-  loved: ["The {d} was a highlight.", "Really enjoyed the {d}.", "Try the {d}, it was great."],
-  lovedMany: ["The {d} were the highlights.", "Really enjoyed the {d}.", "Try the {d}, all great."],
-  neutral: ["We had the {d}.", "I ordered the {d}.", "We tried the {d}."],
+  loved: ["the {d} was the highlight", "really enjoyed the {d}", "try the {d}", "loved the {d}", "the {d} was so good", "I'd go back for the {d}"],
+  lovedMany: ["the {d} were the highlights", "really enjoyed the {d}", "try the {d}", "loved the {d}", "the {d} were so good", "I'd go back for the {d}"],
+  neutral: ["had the {d}", "I ordered the {d}", "went for the {d}", "tried the {d}"],
 };
-const OCCASION_LINES = ["Came here with {o}.", "Went with {o}.", "Had dinner here with {o}."];
-const SOLO_LINES = ["Came by on my own.", "Ate here on my own.", "Stopped in by myself."];
+const OCCASION_LINES = ["came here with {o}", "went with {o}", "was here with {o}", "stopped by with {o}"];
+const SOLO_LINES = ["came by on my own", "ate here on my own", "stopped in by myself"];
 const OCCASION_PHRASE: Record<string, string> = {
   Family: "the family",
   Friends: "friends",
   Partner: "my partner",
 };
 
-export function composeLocal(input: DraftInput, rand = Math.random): string {
-  const pick = <T,>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
-  const shuffle = <T,>(a: T[]) => a.map((v) => [rand(), v] as const).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
+export function composeLocal(full: DraftInput, rand = Math.random): string {
+  const pick = pickWith(rand);
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const input = { ...full, ratings: focusTopics(full, rand).ratings };
+  const solo = input.occasion === "Just me";
 
-  const parts: string[] = [];
-  if (input.occasion && rand() < 0.7) {
-    parts.push(input.occasion === "Just me" ? pick(SOLO_LINES) : pick(OCCASION_LINES).replace("{o}", OCCASION_PHRASE[input.occasion] ?? input.occasion.toLowerCase()));
+  const topics = Object.entries(input.ratings) as [TopicKey, Feeling][];
+  const good: string[] = [];
+  const mixed: string[] = [];
+  const lovedFood = input.ratings.food === "loved";
+  for (const [k, f] of topics) {
+    // A loved dish already says the food was good.
+    if (k === "food" && lovedFood && input.dishes.length > 0) continue;
+    // "we" and "us" only when the guest said they came with someone.
+    const options = PHRASES[k][f].filter((p) => (input.occasion && !solo) || !/\b(we|us)\b/.test(p));
+    (f === "loved" ? good : mixed).push(pick(options));
   }
 
-  const clauses = shuffle(Object.entries(input.ratings).map(([k, v]) => pick(PHRASES[k as TopicKey][v as Feeling])));
-  for (let i = 0; i < clauses.length; i += 2) {
-    const [a, b] = clauses.slice(i, i + 2);
-    const low = (s: string) => (/^I\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
-    parts.push(cap(b ? `${a}${pick([" and ", ", and ", ". Also, "])}${low(b)}` : a) + ".");
+  // Good points and the rest are joined in one of a few shapes, so sentences differ in length and order.
+  const body: string[] = [];
+  const sentences = (list: string[]) => {
+    for (let i = 0; i < list.length; ) {
+      const pair = i + 1 < list.length && rand() < 0.6;
+      body.push(pair ? `${list[i]}${pick([" and ", ", and "])}${list[i + 1]}` : list[i]);
+      i += pair ? 2 : 1;
+    }
+  };
+  if (good.length > 0 && mixed.length > 0 && rand() < 0.6) {
+    const [a, b] = rand() < 0.5 ? [good, mixed] : [mixed, good];
+    const link = `${a.at(-1)}${pick([", but ", ", though "])}${b[0]}`;
+    sentences(a.slice(0, -1));
+    body.push(link);
+    sentences(b.slice(1));
+  } else {
+    const groups = rand() < 0.5 ? [good, mixed] : [mixed, good];
+    groups.forEach(sentences);
   }
 
   if (input.dishes.length) {
-    const lovedFood = input.ratings.food === "loved";
     const d = input.dishes.length === 1 ? input.dishes[0] : `${input.dishes.slice(0, -1).join(", ")} and ${input.dishes.at(-1)}`;
-    parts.splice(rand() < 0.5 ? 0 : parts.length, 0, pick(lovedFood ? (input.dishes.length > 1 ? DISH_LINES.lovedMany : DISH_LINES.loved) : DISH_LINES.neutral).replace("{d}", d));
+    const lines = lovedFood ? (input.dishes.length > 1 ? DISH_LINES.lovedMany : DISH_LINES.loved) : DISH_LINES.neutral;
+    body.splice(!lovedFood || rand() < 0.5 ? 0 : body.length, 0, pick(lines).replace("{d}", () => d));
   }
-  if (input.note) parts.push(/[.!?]$/.test(input.note) ? cap(input.note) : cap(input.note) + ".");
-  return parts.join(" ").replace(/\.\s*\./g, ".").replace(/\s+/g, " ").trim();
+  if (input.occasion && rand() < 0.6) {
+    body.unshift(solo ? pick(SOLO_LINES) : pick(OCCASION_LINES).replace("{o}", OCCASION_PHRASE[input.occasion] ?? input.occasion.toLowerCase()));
+  }
+  const parts = body.map((s) => `${cap(s)}.`);
+  if (input.note) {
+    const note = /[.!?]$/.test(input.note) ? cap(input.note) : `${cap(input.note)}.`;
+    if (rand() < 0.3) parts.unshift(note);
+    else parts.push(note);
+  }
+  return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
 export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<boolean> } = {}): Promise<{ draft: string; source: "ai" | "local" }> {

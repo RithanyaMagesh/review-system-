@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildPrompt, composeLocal, generateWithGemini, parseDraftInput } from "@/lib/review-draft";
+import { buildPrompt, composeLocal, focusTopics, generateWithGemini, parseDraftInput } from "@/lib/review-draft";
 
 const input = {
   ratings: { food: "loved", service: "improve", ambience: "okay" } as const,
@@ -25,7 +25,7 @@ describe("composeLocal", () => {
     expect(drafts.size).toBeGreaterThan(15);
     for (const d of drafts) {
       expect(d).toContain("Mutton biryani");
-      expect(d.toLowerCase()).toMatch(/slow|wait|work|attentive/);
+      expect(d.toLowerCase()).toContain("service");
       expect(d).toMatch(/Will come back\./);
     }
   });
@@ -97,6 +97,55 @@ describe("composeLocal dishes", () => {
   it("uses plural verbs for more than one dish", () => {
     for (let i = 0; i < 30; i++) {
       expect(composeLocal({ ratings: { food: "loved" }, dishes: ["Mutton biryani", "Chicken 65"] })).not.toMatch(/Chicken 65 was/);
+    }
+  });
+});
+
+const allLoved = { food: "loved", service: "loved", ambience: "loved", value: "loved", cleanliness: "loved", speed: "loved" } as const;
+
+describe("focusTopics", () => {
+  it("writes about two or three topics when a guest loved all six", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const { ratings, leftOut } = focusTopics({ ratings: allLoved, dishes: [] });
+      const keys = Object.keys(ratings);
+      expect([2, 3]).toContain(keys.length);
+      expect(leftOut).toBe(6 - keys.length);
+      seen.add(keys.sort().join());
+    }
+    expect(seen.size).toBeGreaterThan(10);
+  });
+  it("never drops a 'Could be better', and keeps an 'okay' so the review isn't rosier than the guest", () => {
+    for (let i = 0; i < 100; i++) {
+      const { ratings } = focusTopics({ ratings: { ...allLoved, service: "improve", speed: "improve", value: "improve", cleanliness: "improve", ambience: "okay" }, dishes: [] });
+      expect(ratings).toMatchObject({ service: "improve", speed: "improve", value: "improve", cleanliness: "improve", ambience: "okay" });
+    }
+  });
+  it("keeps the food rating when a dish was named", () => {
+    for (let i = 0; i < 50; i++) expect(focusTopics({ ratings: allLoved, dishes: ["Dosa"] }).ratings.food).toBe("loved");
+  });
+});
+
+describe("buildPrompt variety", () => {
+  it("doesn't let the model say everything was good when topics were left out", () => {
+    expect(buildPrompt({ ratings: allLoved, dishes: [] }).user).toMatch(/do not claim that everything/);
+    expect(buildPrompt({ ratings: { food: "loved" }, dishes: [] }).user).not.toMatch(/rated other things/);
+  });
+  it("rarely sends the same request twice", () => {
+    const users = new Set(Array.from({ length: 50 }, () => buildPrompt({ ratings: allLoved, dishes: ["Dosa"] }).user));
+    expect(users.size).toBeGreaterThan(40);
+  });
+});
+
+describe("composeLocal variety", () => {
+  it("gives different reviews for the same choices, without naming all six topics", () => {
+    const drafts = Array.from({ length: 50 }, () => composeLocal({ ratings: allLoved, dishes: ["Dosa"] }));
+    expect(new Set(drafts).size).toBeGreaterThan(40);
+    for (const d of drafts) expect(d.split(/[.!?]\s/).length).toBeLessThanOrEqual(3);
+  });
+  it("never says 'we' or 'us' unless the guest said they had company", () => {
+    for (const occasion of ["Just me", undefined]) {
+      for (let i = 0; i < 200; i++) expect(composeLocal({ ratings: allLoved, dishes: [], occasion })).not.toMatch(/\b(we|us)\b/i);
     }
   });
 });

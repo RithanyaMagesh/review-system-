@@ -12,6 +12,9 @@ export type TopicKey = keyof typeof TOPICS;
 export const FEELINGS = { loved: "Loved it", okay: "It was okay", improve: "Could be better" } as const;
 export type Feeling = keyof typeof FEELINGS;
 
+// Left to right on the guest page: "Loved it" sits on the right, under the thumb.
+export const GUEST_FEELING_ORDER: readonly Feeling[] = ["improve", "okay", "loved"];
+
 // "Who were you with?" on the guest page. Stored in the occasion column.
 export const OCCASIONS = ["Family", "Friends", "Partner", "Just me"] as const;
 
