@@ -66,25 +66,34 @@ export function withinLimits(bs: Bucket[], counts: Map<string, number>): boolean
   return bs.every((b) => (counts.get(b.key) ?? Infinity) <= b.limit);
 }
 
+/** "limit" = a cap is used up. "limit-unavailable" = the counters couldn't be read. */
+export type Allowance = "ok" | "limit" | "limit-unavailable";
+
 /**
  * Counts this request and says whether it may use Gemini.
- * If the database can't be reached it says no, so the key is never used unguarded.
+ * If the database can't be reached, even on a second try, it says no, so the key is never used unguarded.
  */
-export async function allowAiDraft(opts: { phone: string | null; ip: string; now?: Date; limits?: Limits }): Promise<boolean> {
+export async function allowAiDraft(opts: { phone: string | null; ip: string; now?: Date; limits?: Limits }, count = countRequest): Promise<Allowance> {
   const bs = buckets({ phone: opts.phone, ip: opts.ip, now: opts.now ?? new Date(), limits: opts.limits ?? readLimits() });
-  try {
-    const sql = db();
-    const rows = await sql<{ key: string; count: number }[]>`
-      INSERT INTO ai_rate_limits ${sql(bs.map((b) => ({ key: b.key, window_start: b.windowStart })), "key", "window_start")}
-      ON CONFLICT (key, window_start) DO UPDATE SET count = ai_rate_limits.count + 1
-      RETURNING key, count`;
-    // Old windows are useless; clear them now and then.
-    if (Math.random() < 0.02) {
-      await sql`DELETE FROM ai_rate_limits WHERE window_start < NOW() - INTERVAL '2 days'`.catch(() => {});
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return withinLimits(bs, await count(bs)) ? "ok" : "limit";
+    } catch (e) {
+      console.error(`rate limit check failed (try ${attempt + 1}):`, (e as Error).message);
     }
-    return withinLimits(bs, new Map(rows.map((r) => [r.key, Number(r.count)])));
-  } catch (e) {
-    console.error("rate limit check failed, using built-in writer:", (e as Error).message);
-    return false;
   }
+  return "limit-unavailable";
+}
+
+async function countRequest(bs: Bucket[]): Promise<Map<string, number>> {
+  const sql = db();
+  const rows = await sql<{ key: string; count: number }[]>`
+    INSERT INTO ai_rate_limits ${sql(bs.map((b) => ({ key: b.key, window_start: b.windowStart })), "key", "window_start")}
+    ON CONFLICT (key, window_start) DO UPDATE SET count = ai_rate_limits.count + 1
+    RETURNING key, count`;
+  // Old windows are useless; clear them now and then.
+  if (Math.random() < 0.02) {
+    await sql`DELETE FROM ai_rate_limits WHERE window_start < NOW() - INTERVAL '2 days'`.catch(() => {});
+  }
+  return new Map(rows.map((r) => [r.key, Number(r.count)]));
 }

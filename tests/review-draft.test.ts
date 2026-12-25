@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildPrompt, composeLocal, focusTopics, generateWithGemini, parseDraftInput } from "@/lib/review-draft";
+import { buildPrompt, composeLocal, draftWithRetry, focusTopics, generateWithGemini, parseDraftInput, strongWords } from "@/lib/review-draft";
 
 const input = {
   ratings: { food: "loved", service: "improve", ambience: "okay" } as const,
@@ -153,5 +153,51 @@ describe("composeLocal variety", () => {
     for (const occasion of ["Just me", undefined]) {
       for (let i = 0; i < 200; i++) expect(composeLocal({ ratings: allLoved, dishes: [], occasion })).not.toMatch(/\b(we|us)\b/i);
     }
+  });
+});
+
+describe("strongWords", () => {
+  const loved = { ratings: { food: "loved" as const }, dishes: [] };
+  it("flags wording stronger than the guest's choice", () => {
+    expect(strongWords("The service totally blew me away.", loved)).toEqual(["totally", "blew me away"]);
+    expect(strongWords("Really good food, loved it.", loved)).toEqual([]);
+  });
+  it("allows a strong word the guest typed", () => {
+    expect(strongWords("The food was amazing.", { ...loved, note: "Amazing food" })).toEqual([]);
+  });
+});
+
+describe("draftWithRetry", () => {
+  const loved = { ratings: { food: "loved" as const }, dishes: [] };
+  const ok = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+  const run = (...replies: (Response | Error)[]) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn();
+    for (const r of replies) r instanceof Error ? fetchImpl.mockRejectedValueOnce(r) : fetchImpl.mockResolvedValueOnce(r);
+    return { fetchImpl, result: draftWithRetry(loved, { apiKey: "k", model: "m", fetchImpl, pauseMs: 0 }) };
+  };
+  it("tries again when Google is busy, the network drops or the reply is empty", async () => {
+    for (const bad of [new Response("", { status: 503 }), new Response("", { status: 429 }), new Error("socket"), ok("")]) {
+      const { fetchImpl, result } = run(bad, ok("Good food."));
+      expect(await result).toBe("Good food.");
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    }
+  });
+  it("doesn't retry a bad key, and stops after three failures", async () => {
+    const bad = run(new Response("", { status: 403 }));
+    await expect(bad.result).rejects.toThrow("gemini-403");
+    expect(bad.fetchImpl).toHaveBeenCalledTimes(1);
+    const busy = run(...[1, 2, 3].map(() => new Response("", { status: 503 })));
+    await expect(busy.result).rejects.toThrow("gemini-503");
+    expect(busy.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+  it("rewrites a gushing draft and names the words to avoid", async () => {
+    const { fetchImpl, result } = run(ok("Amazing food."), ok("Really good food."));
+    expect(await result).toBe("Really good food.");
+    expect(fetchImpl.mock.calls[1][1].body).toContain("too strong: amazing");
+  });
+  it("keeps the mildest AI draft rather than dropping to the fallback", async () => {
+    const { result } = run(ok("Totally amazing food."), ok("Amazing food."), new Response("", { status: 503 }));
+    expect(await result).toBe("Amazing food.");
   });
 });
