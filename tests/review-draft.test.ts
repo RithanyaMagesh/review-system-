@@ -121,6 +121,12 @@ describe("focusTopics", () => {
       expect(ratings).toMatchObject({ service: "improve", speed: "improve", value: "improve", cleanliness: "improve", ambience: "okay" });
     }
   });
+  it("always keeps something the guest loved, so complaints don't turn it into an all-bad review", () => {
+    for (let i = 0; i < 100; i++) {
+      const { ratings } = focusTopics({ ratings: { ...allLoved, service: "improve", speed: "improve", ambience: "okay" }, dishes: [] });
+      expect(Object.values(ratings)).toContain("loved");
+    }
+  });
   it("keeps the food rating when a dish was named", () => {
     for (let i = 0; i < 50; i++) expect(focusTopics({ ratings: allLoved, dishes: ["Dosa"] }).ratings.food).toBe("loved");
   });
