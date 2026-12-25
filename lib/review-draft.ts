@@ -3,7 +3,6 @@
 // error) a local composer. Both write about a few of the chosen topics, not all of
 // them, so reviews from different guests don't read like the same list.
 
-import type { Allowance } from "./rate-limit";
 import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "./review-topics";
 export { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey };
 
@@ -110,7 +109,7 @@ export function buildPrompt(full: DraftInput, rand = Math.random) {
   return { system, user };
 }
 
-/** Why a Gemini call gave no usable text. `code` is safe to log and to show to staff. */
+/** A Gemini call that gave no usable text, and whether trying again could help. */
 export class GeminiError extends Error {
   constructor(readonly code: string, readonly retryable: boolean) {
     super(code);
@@ -180,7 +179,6 @@ export async function draftWithRetry(
     } catch (e) {
       failure = e;
       if (!(e instanceof GeminiError) || !e.retryable) break;
-      console.warn(`Gemini try ${attempt + 1} failed: ${e.code}`);
       await new Promise((r) => setTimeout(r, (opts.pauseMs ?? 400) * (attempt + 1)));
     }
   }
@@ -293,25 +291,15 @@ export function composeLocal(full: DraftInput, rand = Math.random): string {
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 
-export type DraftResult = {
-  draft: string;
-  source: "ai" | "local";
-  /** Only with source "local": no-key, limit, limit-unavailable or gemini-*. */
-  fallback?: string;
-};
-
-export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<Allowance> } = {}): Promise<DraftResult> {
-  const local = (fallback: string): DraftResult => ({ draft: composeLocal(input), source: "local", fallback });
+export async function generateDraft(input: DraftInput, opts: { allowAi?: () => Promise<boolean> } = {}): Promise<{ draft: string; source: "ai" | "local" }> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return local("no-key");
   // The rate limit is only checked (and counted) when a Gemini call would actually happen.
-  const allowance = opts.allowAi ? await opts.allowAi() : "ok";
-  if (allowance !== "ok") return local(allowance);
-  try {
-    return { draft: await draftWithRetry(input, { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" }), source: "ai" };
-  } catch (e) {
-    const code = e instanceof GeminiError ? e.code : "gemini-error";
-    console.warn("Gemini draft failed, using local composer:", code);
-    return local(code);
+  if (apiKey && (!opts.allowAi || (await opts.allowAi()))) {
+    try {
+      return { draft: await draftWithRetry(input, { apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" }), source: "ai" };
+    } catch {
+      // Why Gemini failed is deliberately not logged or returned (owner's choice); the guest gets the built-in writer.
+    }
   }
+  return { draft: composeLocal(input), source: "local" };
 }

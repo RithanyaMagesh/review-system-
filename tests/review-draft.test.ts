@@ -171,7 +171,6 @@ describe("draftWithRetry", () => {
   const loved = { ratings: { food: "loved" as const }, dishes: [] };
   const ok = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
   const run = (...replies: (Response | Error)[]) => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchImpl = vi.fn();
     for (const r of replies) r instanceof Error ? fetchImpl.mockRejectedValueOnce(r) : fetchImpl.mockResolvedValueOnce(r);
     return { fetchImpl, result: draftWithRetry(loved, { apiKey: "k", model: "m", fetchImpl, pauseMs: 0 }) };

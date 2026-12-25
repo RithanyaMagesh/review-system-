@@ -53,15 +53,16 @@ describe("generateDraft with a limit", () => {
   it("uses the built-in writer, without calling Gemini, when over the limit", async () => {
     vi.stubEnv("GEMINI_API_KEY", "k");
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const r = await generateDraft(input, { allowAi: async () => "limit" });
-    expect(r).toMatchObject({ source: "local", fallback: "limit" });
+    const r = await generateDraft(input, { allowAi: async () => false });
+    expect(r.source).toBe("local");
+    expect(Object.keys(r).sort()).toEqual(["draft", "source"]);
     expect(r.draft.length).toBeGreaterThan(0);
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
   it("doesn't count against the limit when there is no Gemini key", async () => {
     vi.stubEnv("GEMINI_API_KEY", "");
-    const allowAi = vi.fn(async () => "ok" as const);
+    const allowAi = vi.fn(async () => true);
     await generateDraft(input, { allowAi });
     expect(allowAi).not.toHaveBeenCalled();
   });
@@ -71,13 +72,11 @@ describe("allowAiDraft", () => {
   const opts = { phone: "p1", ip: "1.2.3.4", now, limits };
   const counted = async (bs: { key: string }[]) => new Map(bs.map((b) => [b.key, 1]));
   it("tries the counters again after one database error", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const count = vi.fn(counted).mockRejectedValueOnce(new Error("connection closed"));
-    expect(await allowAiDraft(opts, count)).toBe("ok");
+    expect(await allowAiDraft(opts, count)).toBe(true);
     expect(count).toHaveBeenCalledTimes(2);
   });
   it("stays closed when the database is down", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await allowAiDraft(opts, async () => { throw new Error("down"); })).toBe("limit-unavailable");
+    expect(await allowAiDraft(opts, async () => { throw new Error("down"); })).toBe(false);
   });
 });
