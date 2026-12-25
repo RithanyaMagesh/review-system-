@@ -66,23 +66,20 @@ export function withinLimits(bs: Bucket[], counts: Map<string, number>): boolean
   return bs.every((b) => (counts.get(b.key) ?? Infinity) <= b.limit);
 }
 
-/** "limit" = a cap is used up. "limit-unavailable" = the counters couldn't be read. */
-export type Allowance = "ok" | "limit" | "limit-unavailable";
-
 /**
  * Counts this request and says whether it may use Gemini.
  * If the database can't be reached, even on a second try, it says no, so the key is never used unguarded.
  */
-export async function allowAiDraft(opts: { phone: string | null; ip: string; now?: Date; limits?: Limits }, count = countRequest): Promise<Allowance> {
+export async function allowAiDraft(opts: { phone: string | null; ip: string; now?: Date; limits?: Limits }, count = countRequest): Promise<boolean> {
   const bs = buckets({ phone: opts.phone, ip: opts.ip, now: opts.now ?? new Date(), limits: opts.limits ?? readLimits() });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return withinLimits(bs, await count(bs)) ? "ok" : "limit";
-    } catch (e) {
-      console.error(`rate limit check failed (try ${attempt + 1}):`, (e as Error).message);
+      return withinLimits(bs, await count(bs));
+    } catch {
+      // Try once more, then say no.
     }
   }
-  return "limit-unavailable";
+  return false;
 }
 
 async function countRequest(bs: Bucket[]): Promise<Map<string, number>> {
