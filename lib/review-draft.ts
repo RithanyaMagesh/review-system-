@@ -41,14 +41,16 @@ const shuffleWith = (rand: () => number) => <T,>(a: readonly T[]) => a.map((v) =
 
 /**
  * Chooses the two or three topics a draft talks about.
- * Every "Could be better" always stays, and so does one "It was okay" when there is one,
- * so leaving topics out never makes a review sound happier than the guest was.
+ * Every "Could be better" always stays, and so does one "It was okay" and one "Loved it"
+ * when there are any, so leaving topics out never makes a review happier or harsher than the guest was.
  * Food stays when a dish was named, because the dish line depends on it.
  */
 export function focusTopics(input: DraftInput, rand = Math.random): { ratings: DraftInput["ratings"]; leftOut: number } {
   const all = shuffleWith(rand)(Object.entries(input.ratings) as [TopicKey, Feeling][]);
   const firstOkay = all.find(([, f]) => f === "okay");
-  const must = all.filter((e) => e[1] === "improve" || e === firstOkay || (e[0] === "food" && input.dishes.length > 0));
+  const foodNamed = input.dishes.length > 0;
+  const firstLoved = all.find(([k, f]) => f === "loved" && foodNamed && k === "food") ?? all.find(([, f]) => f === "loved");
+  const must = all.filter((e) => e[1] === "improve" || e === firstOkay || e === firstLoved || (e[0] === "food" && foodNamed));
   const rest = all.filter((e) => !must.includes(e));
   const target = rand() < 0.5 ? 2 : 3;
   const kept = shuffleWith(rand)([...must, ...rest.slice(0, Math.max(0, target - must.length))]);
@@ -91,6 +93,8 @@ export function buildPrompt(full: DraftInput, rand = Math.random) {
     "Use ONLY the facts provided. Never invent dishes, staff names, prices, wait times or details.",
     "If a fact is not in the list, leave it out entirely: do not mention who they came with, the occasion, specific dishes or topics they did not rate.",
     "Reflect every feeling honestly: if something 'Could be better', say so plainly and politely. Do not make it more positive than given.",
+    "Never explain why something was good or bad, and never sum up the whole visit: the guest did not tell us either.",
+    "Mention every topic in the list, including the good ones when there are also complaints.",
     "The feelings are button labels, not wording to copy: say each one in your own words, and never write a list of topics.",
     "Avoid stock review phrases such as 'everything about this place', 'the whole experience', 'overall', 'highly recommend' and 'I ordered the ... and loved it'.",
     "No star ratings, hashtags, emojis, headings, quotation marks or marketing language. Do not mention AI or that this was assisted.",
