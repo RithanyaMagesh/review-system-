@@ -3,7 +3,7 @@
 // error) a local composer. Both write about a few of the chosen topics, not all of
 // them, so reviews from different guests don't read like the same list.
 
-import { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "./review-topics";
+import { FEELINGS, OCCASIONS, TOPICS, isFeeling, isTopic, uniqueDishes, type Feeling, type TopicKey } from "./review-topics";
 export { FEELINGS, OCCASIONS, TOPICS, type Feeling, type TopicKey };
 
 export type DraftInput = {
@@ -15,7 +15,7 @@ export type DraftInput = {
 };
 
 const clean = (s: unknown, max: number) =>
-  typeof s === "string" ? s.replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
+  typeof s === "string" ? s.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
 /** Validates untrusted request JSON. Returns null when nothing usable was chosen. */
 export function parseDraftInput(body: unknown): DraftInput | null {
@@ -24,10 +24,10 @@ export function parseDraftInput(body: unknown): DraftInput | null {
   const ratings: DraftInput["ratings"] = {};
   if (b.ratings && typeof b.ratings === "object") {
     for (const [k, v] of Object.entries(b.ratings as Record<string, unknown>)) {
-      if (k in TOPICS && typeof v === "string" && v in FEELINGS) ratings[k as TopicKey] = v as Feeling;
+      if (isTopic(k) && isFeeling(v)) ratings[k] = v;
     }
   }
-  const dishes = Array.isArray(b.dishes) ? b.dishes.map((d) => clean(d, 40)).filter(Boolean).slice(0, 4) : [];
+  const dishes = Array.isArray(b.dishes) ? uniqueDishes(b.dishes.map((d) => clean(d, 40)).filter(Boolean)).slice(0, 4) : [];
   const occasion = OCCASIONS.find((o) => o === b.occasion);
   const note = clean(b.note, 280);
   if (Object.keys(ratings).length === 0 && dishes.length === 0 && !note) return null;
@@ -275,7 +275,9 @@ export function composeLocal(full: DraftInput, rand = Math.random): string {
   }
 
   if (input.dishes.length) {
-    const d = input.dishes.length === 1 ? input.dishes[0] : `${input.dishes.slice(0, -1).join(", ")} and ${input.dishes.at(-1)}`;
+    // The lines below already say "the".
+    const names = input.dishes.map((x) => x.replace(/^the\s+/i, ""));
+    const d = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
     const lines = lovedFood ? (input.dishes.length > 1 ? DISH_LINES.lovedMany : DISH_LINES.loved) : DISH_LINES.neutral;
     body.splice(!lovedFood || rand() < 0.5 ? 0 : body.length, 0, pick(lines).replace("{d}", () => d));
   }

@@ -8,13 +8,17 @@ export const SESSION_TTL_S = 60 * 60 * 24 * 14;
 
 const sign = (payload: string, secret: string) => createHmac("sha256", secret).update(payload).digest("base64url");
 
-export function createSession(secret = requireEnv("SESSION_SECRET"), now = Date.now()): string {
+// The password is part of the key, so changing DASHBOARD_PASSWORD signs every device out.
+const sessionKey = () => `${requireEnv("SESSION_SECRET")}\n${requireEnv("DASHBOARD_PASSWORD").trim()}`;
+const configured = () => !!process.env.SESSION_SECRET?.trim() && !!process.env.DASHBOARD_PASSWORD?.trim();
+
+export function createSession(secret = sessionKey(), now = Date.now()): string {
   const payload = Buffer.from(JSON.stringify({ exp: Math.floor(now / 1000) + SESSION_TTL_S })).toString("base64url");
   return `${payload}.${sign(payload, secret)}`;
 }
 
-export function isValidSession(value: string | undefined, secret = requireEnv("SESSION_SECRET"), now = Date.now()): boolean {
-  if (!value) return false;
+export function isValidSession(value: string | undefined, secret = configured() ? sessionKey() : null, now = Date.now()): boolean {
+  if (!value || !secret) return false;
   const [payload, sig] = value.split(".");
   if (!payload || !sig) return false;
   const expected = Buffer.from(sign(payload, secret));

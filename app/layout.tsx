@@ -16,7 +16,7 @@ const franklin = localFont({ src: "./fonts/libre-franklin.woff2", weight: "400 6
 const marcellus = localFont({ src: "./fonts/marcellus.woff2", weight: "400", variable: "--font-marcellus", display: "swap" });
 
 export const metadata: Metadata = {
-  title: process.env.RESTAURANT_NAME ?? "Reviews",
+  title: process.env.RESTAURANT_NAME || "Reviews",
   robots: { index: false },
   icons: { icon: "/logo.png" },
 };

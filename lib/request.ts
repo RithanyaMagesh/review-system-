@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+
 /** Rejects cross-site POSTs from browsers (cheap CSRF / key-abuse guard). */
 export function isSameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
@@ -19,3 +21,6 @@ export function isHttps(req: Request): boolean {
   if (fwd) return fwd.split(",")[0].trim() === "https";
   return new URL(req.url).protocol === "https:";
 }
+
+/** Redirect after a form post. The path stays relative, because req.url can say localhost when the browser didn't. */
+export const seeOther = (path: string) => new NextResponse(null, { status: 303, headers: { Location: path } });

@@ -21,4 +21,8 @@ describe("parseEvent", () => {
     expect(parseEvent({ event: "scan", visit_id: visit, optional_name: "Priya" })!.optional_name).toBeNull();
     expect(parseEvent({ visit_id: visit }, "draft")!.event).toBe("draft");
   });
+  it("cleans text Postgres would refuse and ignores inherited names", () => {
+    const e = parseEvent({ event: "redirect", visit_id: visit, optional_name: "a\u0000b", table_label: "\u0000", ratings: { toString: "loved", food: "toString" }, dishes: ["Dal", "DAL"] })!;
+    expect(e).toMatchObject({ optional_name: "a b", table_label: null, ratings: {}, dishes: ["Dal"] });
+  });
 });

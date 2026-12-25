@@ -41,6 +41,8 @@ body:has(.g-screen) { background: var(--maroon); }
 .g-row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; }
 .g-link { border: 0; background: none; padding: 4px 0; font-size: 13px; color: var(--maroon); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .g-link.soft { color: var(--soft); text-decoration: none; }
+.g-link.light { color: var(--gold2); }
+.g-more.keep { margin: 4px 0 0; }
 .g-link:disabled { color: var(--soft); cursor: wait; }
 .g-field { margin-top: 16px; }
 .g-field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px; }

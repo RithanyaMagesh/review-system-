@@ -12,6 +12,13 @@ export type TopicKey = keyof typeof TOPICS;
 export const FEELINGS = { loved: "Loved it", okay: "It was okay", improve: "Could be better" } as const;
 export type Feeling = keyof typeof FEELINGS;
 
+// Own keys only: a plain `in` check also accepts "toString" and "constructor".
+export const isTopic = (v: unknown): v is TopicKey => typeof v === "string" && Object.hasOwn(TOPICS, v);
+export const isFeeling = (v: unknown): v is Feeling => typeof v === "string" && Object.hasOwn(FEELINGS, v);
+
+/** Drops repeats that differ only in capitals ("Dal", "dal"). */
+export const uniqueDishes = (list: string[]) => list.filter((d, i) => list.findIndex((x) => x.toLowerCase() === d.toLowerCase()) === i);
+
 // Left to right on the guest page: "Loved it" sits on the right, under the thumb.
 export const GUEST_FEELING_ORDER: readonly Feeling[] = ["improve", "okay", "loved"];
 

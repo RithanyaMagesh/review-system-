@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { buildTrends, fillDays, parseRange, pct, titleCase } from "@/lib/dashboard-logic";
+import { describe, expect, it, vi } from "vitest";
+import { buildTrends, displayTz, fillDays, parseRange, pct, titleCase } from "@/lib/dashboard-logic";
 
 describe("dashboard helpers", () => {
   it("groups feelings per topic, most mentioned first", () => {
@@ -20,11 +20,20 @@ describe("dashboard helpers", () => {
       { day: "2026-12-10", scans: 0, redirects: 0 },
     ]);
   });
+  it("uses the default time zone when the env var is empty", () => {
+    vi.stubEnv("TZ_DISPLAY", "");
+    expect(displayTz()).toBe("Asia/Kolkata");
+    vi.unstubAllEnvs();
+  });
   it("small helpers", () => {
     expect(pct(1, 3)).toBe(33);
     expect(pct(1, 0)).toBe(0);
     expect(parseRange("7")).toBe("7");
     expect(parseRange("999")).toBe("30");
     expect(titleCase("chicken 65 biryani")).toBe("Chicken 65 Biryani");
+    expect(titleCase("crème brûlée")).toBe("Crème Brûlée");
+    expect(titleCase("chef's jalapeño")).toBe("Chef's Jalapeño");
+    expect(parseRange("toString")).toBe("30");
+    expect(pct(3, 2)).toBe(100);
   });
 });

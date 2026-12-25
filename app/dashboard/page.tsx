@@ -3,7 +3,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { GuestLedger } from "@/components/guest-ledger";
 import { requireTeam } from "@/lib/auth";
 import { getDaily, getRecentRedirects, getSummary, getTables, getTrends } from "@/lib/dashboard-data";
-import { parseRange, pct, RANGES, titleCase } from "@/lib/dashboard-logic";
+import { displayTz, parseRange, pct, RANGES, titleCase } from "@/lib/dashboard-logic";
 import { FEELINGS, TOPICS, type TopicKey } from "@/lib/review-topics";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // Shows only our own QR data. We can't see whether a guest pressed Post on Google,
 // so the last step is always called "Sent to Google", never "reviews".
 
-const tz = process.env.TZ_DISPLAY ?? "Asia/Kolkata";
+const tz = displayTz();
 const dayFmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
@@ -51,14 +51,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="d-row">
           <section className="d-card">
             <div className="d-ch">
-              <h2>Scans by day</h2>
+              <h2>Scans by day{days > daily.length ? `, last ${daily.length} days` : ""}</h2>
               <p className="d-legend"><i className="d-sw scan" />Scans <i className="d-sw sent" />Sent to Google</p>
             </div>
             <div className="d-bars" role="img" aria-label="Daily QR scans and guests sent to Google">
               {daily.map((d) => (
                 <div key={d.day} className="d-bar" title={`${d.day}: ${d.scans} scans, ${d.redirects} sent to Google`}>
                   <div className="d-b-scan" style={{ height: `${(d.scans / maxDay) * 100}%` }}>
-                    <div className="d-b-sent" style={{ height: `${d.scans ? (d.redirects / d.scans) * 100 : 0}%` }} />
+                    <div className="d-b-sent" style={{ height: `${d.scans ? Math.min(100, (d.redirects / d.scans) * 100) : 0}%` }} />
                   </div>
                 </div>
               ))}

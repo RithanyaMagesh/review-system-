@@ -7,7 +7,9 @@ import { db } from "./db";
 export type Limits = { phonePerDay: number; ipPerMin: number; ipPerDay: number };
 
 const num = (name: string, fallback: number) => {
-  const v = Number(process.env[name]);
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback; // Number("") is 0, which would switch the AI off
+  const v = Number(raw);
   return Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
 };
 
@@ -67,14 +69,45 @@ export function withinLimits(bs: Bucket[], counts: Map<string, number>): boolean
 }
 
 /**
+ * Counts a sign-in attempt and says whether it may go ahead: 10 wrong passwords per IP in 15 minutes.
+ * If the database can't be reached it says yes, so an outage never locks the team out.
+ */
+export async function allowSignIn(ip: string): Promise<boolean> {
+  try {
+    const b = signInBucket(ip);
+    return withinLimits([b], await countRequest([b]));
+  } catch {
+    return true;
+  }
+}
+
+/** A correct password clears the count, so staff sharing one WiFi don't use it up. */
+export async function clearSignIns(ip: string) {
+  await db()`DELETE FROM ai_rate_limits WHERE key = ${signInBucket(ip).key}`.catch(() => {});
+}
+
+const SIGN_IN_WINDOW_MS = 15 * 60_000;
+const signInBucket = (ip: string): Bucket => ({
+  key: `login:${hashIp(ip)}`,
+  windowStart: new Date(Math.floor(Date.now() / SIGN_IN_WINDOW_MS) * SIGN_IN_WINDOW_MS),
+  limit: 10,
+});
+
+/**
  * Counts this request and says whether it may use Gemini.
  * If the database can't be reached, even on a second try, it says no, so the key is never used unguarded.
  */
 export async function allowAiDraft(opts: { phone: string | null; ip: string; now?: Date; limits?: Limits }, count = countRequest): Promise<boolean> {
   const bs = buckets({ phone: opts.phone, ip: opts.ip, now: opts.now ?? new Date(), limits: opts.limits ?? readLimits() });
+  let phoneOk = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return withinLimits(bs, await count(bs));
+      // The phone's own cap first: a phone that is past it must not use up the WiFi's shared allowance.
+      const own = bs.filter((b) => b.key.startsWith("ph:"));
+      if (!phoneOk && own.length > 0 && !withinLimits(own, await count(own))) return false;
+      phoneOk = true;
+      const shared = bs.filter((b) => !own.includes(b));
+      return withinLimits(shared, await count(shared));
     } catch {
       // Try once more, then say no.
     }

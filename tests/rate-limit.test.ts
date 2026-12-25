@@ -10,6 +10,10 @@ describe("readLimits", () => {
   it("defaults to 5 a day per phone and 20/min, 200/day per IP", () => {
     expect(readLimits()).toEqual(limits);
   });
+  it("treats empty env vars, as in .env.example, as unset", () => {
+    for (const k of ["AI_LIMIT_PHONE_PER_DAY", "AI_LIMIT_IP_PER_MIN", "AI_LIMIT_IP_PER_DAY"]) vi.stubEnv(k, "");
+    expect(readLimits()).toEqual(limits);
+  });
   it("can be changed with env vars and ignores junk", () => {
     vi.stubEnv("AI_LIMIT_PHONE_PER_DAY", "3");
     vi.stubEnv("AI_LIMIT_IP_PER_DAY", "abc");
@@ -74,7 +78,12 @@ describe("allowAiDraft", () => {
   it("tries the counters again after one database error", async () => {
     const count = vi.fn(counted).mockRejectedValueOnce(new Error("connection closed"));
     expect(await allowAiDraft(opts, count)).toBe(true);
-    expect(count).toHaveBeenCalledTimes(2);
+    expect(count).toHaveBeenCalledTimes(3); // failed phone count, phone count, shared counts
+  });
+  it("doesn't charge the shared WiFi allowance for a phone that is past its own cap", async () => {
+    const count = vi.fn(async (bs: { key: string }[]) => new Map(bs.map((b) => [b.key, 6])));
+    expect(await allowAiDraft(opts, count)).toBe(false);
+    expect(count.mock.calls.flatMap(([bs]) => bs.map((b) => b.key))).toEqual(["ph:d:p1"]);
   });
   it("stays closed when the database is down", async () => {
     expect(await allowAiDraft(opts, async () => { throw new Error("down"); })).toBe(false);

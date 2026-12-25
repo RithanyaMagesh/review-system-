@@ -12,7 +12,7 @@ export type PageKey = (typeof PAGES)[number]["key"];
 
 /** Wine sidebar with the logo, page links and the Manage Google Reviews button. */
 export function DashboardShell({ active, children }: { active: PageKey; children: React.ReactNode }) {
-  const name = process.env.RESTAURANT_NAME ?? "Our restaurant";
+  const name = process.env.RESTAURANT_NAME || "Our restaurant";
   return (
     <div className="d-shell">
       <aside className="d-side">

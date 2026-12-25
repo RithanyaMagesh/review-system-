@@ -10,8 +10,15 @@ const input = {
 
 describe("parseDraftInput", () => {
   it("keeps only known topics/feelings and trims inputs", () => {
-    const p = parseDraftInput({ ratings: { food: "loved", hack: "loved", service: "great" }, dishes: ["  Dosa ", 5, ""], occasion: "Party", note: "<b>nice</b>" });
-    expect(p).toEqual({ ratings: { food: "loved" }, dishes: ["Dosa"], occasion: undefined, note: "b nice /b" });
+    const p = parseDraftInput({ ratings: { food: "loved", hack: "loved", service: "great" }, dishes: ["  Dosa ", 5, ""], occasion: "Party", note: "loved it <3" });
+    expect(p).toEqual({ ratings: { food: "loved" }, dishes: ["Dosa"], occasion: undefined, note: "loved it <3" });
+  });
+  it("ignores names every object has, like toString, and repeated dishes", () => {
+    expect(parseDraftInput({ ratings: { toString: "loved", food: "constructor" } })).toBeNull();
+    expect(parseDraftInput({ dishes: ["Dal", "dal"] })!.dishes).toEqual(["Dal"]);
+  });
+  it("doesn't write 'the the' when the dish name starts with The", () => {
+    for (let i = 0; i < 50; i++) expect(composeLocal({ ratings: { food: "loved" }, dishes: ["The Biryani"] })).not.toMatch(/the the/i);
   });
   it("returns null when nothing was chosen", () => {
     expect(parseDraftInput({ ratings: {}, dishes: [] })).toBeNull();
