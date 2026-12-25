@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { pickVisitId } from "@/lib/visit";
-import { FEELINGS, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
+import { FEELINGS, GUEST_FEELING_ORDER, GUEST_TOPIC_LABEL, OCCASIONS, TOPICS, type Feeling, type TopicKey } from "@/lib/review-topics";
 
 type Props = { restaurantName: string; googleUrl: string; tableLabel: string | null };
 type Step = "choose" | "edit" | "copied";
@@ -179,7 +179,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
     <div key={k} className="g-q">
       <p className="g-l" id={`t-${k}`}>{GUEST_TOPIC_LABEL[k] ?? TOPICS[k]}</p>
       <div className="g-opts" role="group" aria-labelledby={`t-${k}`}>
-        {(Object.keys(FEELINGS) as Feeling[]).map((f) => (
+        {GUEST_FEELING_ORDER.map((f) => (
           <button
             key={f}
             type="button"
@@ -277,7 +277,7 @@ export function ReviewFlow({ restaurantName, googleUrl, tableLabel }: Props) {
                 <p className="g-l">
                   Who were you with? <small>optional</small>
                 </p>
-                <div className="g-tags">
+                <div className="g-tags g-who">
                   {OCCASIONS.map((o) => (
                     <button key={o} type="button" className={occasion === o ? "on" : undefined} aria-pressed={occasion === o} onClick={() => setOccasion(occasion === o ? undefined : o)}>
                       {o}
